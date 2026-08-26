@@ -1,0 +1,168 @@
+import { ipcMain, dialog, shell, BrowserWindow } from 'electron';
+import { exec } from 'child_process';
+import fs from 'fs';
+
+export function registerSystemIpc() {
+  ipcMain.handle('system:openExternal', async (_event, url: string) => {
+    if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('mailto:'))) {
+      await shell.openExternal(url);
+      return { success: true };
+    }
+    return { success: false, error: 'رابط غير صالح' };
+  });
+
+  ipcMain.handle('system:selectFolder', async (event) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow() || undefined;
+      const result = await dialog.showOpenDialog(win as any, {
+        title: 'اختر مجلد المشروع',
+        buttonLabel: 'اختيار المجلد',
+        properties: ['openDirectory', 'createDirectory'],
+      });
+
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { success: false, canceled: true };
+      }
+
+      return { success: true, folderPath: result.filePaths[0] };
+    } catch (err: any) {
+      console.error('Error in system:selectFolder:', err);
+      return { success: false, error: err.message || 'تعذر اختيار المجلد' };
+    }
+  });
+
+  ipcMain.handle('system:selectImage', async (event) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow() || undefined;
+      const result = await dialog.showOpenDialog(win as any, {
+        title: 'اختر صورة للملاحظة',
+        buttonLabel: 'إدراج الصورة',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'] },
+        ],
+      });
+
+      if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { success: false, canceled: true };
+      }
+
+      const filePath = result.filePaths[0];
+      const ext = filePath.split('.').pop()?.toLowerCase() || 'png';
+      const mimeType = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`;
+      const buffer = fs.readFileSync(filePath);
+      const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;
+      const fileName = filePath.split('/').pop() || filePath.split('\\').pop() || 'image';
+
+      return { success: true, filePath, dataUrl, fileName };
+    } catch (err: any) {
+      console.error('Error in system:selectImage:', err);
+      return { success: false, error: err.message || 'تعذر اختيار الصورة' };
+    }
+  });
+
+  ipcMain.handle('system:openFolder', async (_event, folderPath: string) => {
+    if (!folderPath) return { success: false, error: 'لم يتم تحديد مسار المجلد' };
+    try {
+      if (!fs.existsSync(folderPath)) {
+        return { success: false, error: 'المجلد غير موجود على هذا المسار' };
+      }
+      const errorMsg = await shell.openPath(folderPath);
+      if (errorMsg) {
+        return { success: false, error: errorMsg };
+      }
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error in system:openFolder:', err);
+      return { success: false, error: err.message || 'تعذر فتح المجلد' };
+    }
+  });
+
+  ipcMain.handle(
+    'system:openInApp',
+    async (_event, { folderPath, appName }: { folderPath: string; appName: string }) => {
+      if (!folderPath) return { success: false, error: 'لم يتم تحديد مسار المجلد' };
+      if (!fs.existsSync(folderPath)) {
+        return { success: false, error: 'المجلد غير موجود على هذا المسار' };
+      }
+
+      const platform = process.platform;
+
+      try {
+        switch (appName) {
+          case 'vscode':
+            if (platform === 'darwin') {
+              exec(`open -a "Visual Studio Code" "${folderPath}"`, (err) => {
+                if (err) {
+                  exec(`code "${folderPath}"`, (err2) => {
+                    if (err2) shell.openExternal(`vscode://file/${encodeURI(folderPath)}`);
+                  });
+                }
+              });
+            } else if (platform === 'win32') {
+              exec(`code "${folderPath}"`, (err) => {
+                if (err) shell.openExternal(`vscode://file/${encodeURI(folderPath)}`);
+              });
+            } else {
+              exec(`code "${folderPath}"`);
+            }
+            return { success: true };
+
+          case 'cursor':
+            if (platform === 'darwin') {
+              exec(`open -a "Cursor" "${folderPath}"`, (err) => {
+                if (err) {
+                  exec(`cursor "${folderPath}"`, (err2) => {
+                    if (err2) shell.openExternal(`cursor://file/${encodeURI(folderPath)}`);
+                  });
+                }
+              });
+            } else {
+              exec(`cursor "${folderPath}"`, (err) => {
+                if (err) shell.openExternal(`cursor://file/${encodeURI(folderPath)}`);
+              });
+            }
+            return { success: true };
+
+          case 'terminal':
+            if (platform === 'darwin') {
+              exec(`open -a Terminal "${folderPath}"`);
+            } else if (platform === 'win32') {
+              exec(`start cmd.exe /K "cd /d ${folderPath}"`);
+            } else {
+              exec(`x-terminal-emulator --working-directory="${folderPath}"`);
+            }
+            return { success: true };
+
+          case 'zed':
+            if (platform === 'darwin') {
+              exec(`open -a "Zed" "${folderPath}"`, (err) => {
+                if (err) exec(`zed "${folderPath}"`);
+              });
+            } else {
+              exec(`zed "${folderPath}"`);
+            }
+            return { success: true };
+
+          case 'webstorm':
+            if (platform === 'darwin') {
+              exec(`open -a "WebStorm" "${folderPath}"`, (err) => {
+                if (err) exec(`webstorm "${folderPath}"`);
+              });
+            } else {
+              exec(`webstorm "${folderPath}"`);
+            }
+            return { success: true };
+
+          case 'finder':
+          default:
+            await shell.openPath(folderPath);
+            return { success: true };
+        }
+      } catch (err: any) {
+        console.error('Error in system:openInApp:', err);
+        return { success: false, error: err.message || 'تعذر تشغيل التطبيق' };
+      }
+    }
+  );
+}

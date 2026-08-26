@@ -1,0 +1,21 @@
+import { z } from 'zod';
+
+export const createServiceSchema = z.object({
+  projectId: z.number({ required_error: 'اختر المشروع' }),
+  serviceName: z.string().min(1, 'اسم الخدمة مطلوب').max(100),
+  provider: z.string().optional(),
+  emailAccount: z.string().email('بريد إلكتروني غير صالح').optional().or(z.literal('')),
+  planName: z.string().optional(),
+  cost: z.number().min(0, 'التكلفة لا يمكن أن تكون بالسالب').default(0),
+  currency: z.string().default('USD'),
+  billingCycle: z.enum(['monthly', 'yearly', 'one_time', 'free']).default('monthly'),
+  renewalDate: z.string().optional(),
+  dashboardUrl: z.string().url('رابط غير صالح').optional().or(z.literal('')),
+  localFolderPath: z.string().optional().or(z.literal('')),
+  notes: z.string().optional(),
+  status: z.enum(['active', 'cancelled', 'expired']).default('active'),
+});
+
+export const updateServiceSchema = createServiceSchema.partial().extend({
+  id: z.number().positive(),
+});
