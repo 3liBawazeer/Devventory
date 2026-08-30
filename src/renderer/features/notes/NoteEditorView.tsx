@@ -33,11 +33,20 @@ import {
   Redo2,
   Save,
   Maximize2,
+  Eye,
+  PenLine,
+  Table2,
+  TableProperties,
+  Rows3,
+  Columns3,
+  Merge,
+  Split,
 } from 'lucide-react';
 import { Note, NoteType } from '@shared/types/note.types';
 import { Task } from '@shared/types/task.types';
 import { Project } from '@shared/types/project.types';
 import { ImageLightbox } from '../../components/common/ImageLightbox';
+import { marked } from 'marked';
 
 // TipTap imports
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -51,9 +60,19 @@ import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import Highlight from '@tiptap/extension-highlight';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { Table } from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableCell from '@tiptap/extension-table-cell';
+import TableHeader from '@tiptap/extension-table-header';
 import { common, createLowlight } from 'lowlight';
 
 const lowlight = createLowlight(common);
+
+// Configure marked for RTL and code highlighting
+marked.setOptions({
+  breaks: true,
+  gfm: true,
+});
 
 // Custom callback to trigger lightbox from within nodeview
 let globalOpenLightbox: ((url: string, title?: string) => void) | null = null;
@@ -298,6 +317,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
+  // View mode: 'edit' or 'preview'
+  const [viewMode, setViewMode] = useState<'edit' | 'preview'>(noteToEdit ? 'preview' : 'edit');
+
   // Lightbox modal state
   const [activeLightboxImg, setActiveLightboxImg] = useState<{ url: string; title: string } | null>(null);
 
@@ -343,6 +365,13 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       Underline,
       Highlight.configure({ multicolor: false }),
       CodeBlockLowlight.configure({ lowlight }),
+      Table.configure({
+        resizable: true,
+        HTMLAttributes: { class: 'tiptap-table' },
+      }),
+      TableRow,
+      TableCell,
+      TableHeader,
     ],
     onUpdate: () => {
       if (!isInitialLoadRef.current) {
@@ -561,6 +590,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         });
         if (res.success) {
           setHasUnsavedChanges(false);
+          setViewMode('preview');
           setSaveFeedback('تم حفظ التعديلات بنجاح (⌘S)');
           setTimeout(() => setSaveFeedback(null), 2500);
           onSuccess();
@@ -585,6 +615,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             }
           }
           setHasUnsavedChanges(false);
+          setViewMode('preview');
           setSaveFeedback('تم إنشاء الملاحظة بنجاح');
           setTimeout(() => setSaveFeedback(null), 2500);
           onSuccess();
@@ -604,7 +635,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   // Keyboard shortcut: Cmd+S / Ctrl+S to save note
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      const isS = (e.key && e.key.toLowerCase() === 's') || e.code === 'KeyS';
+      if ((e.metaKey || e.ctrlKey) && isS) {
         e.preventDefault();
         e.stopPropagation();
         if (!isSaving && (hasUnsavedChanges || !noteToEdit) && title.trim()) {
@@ -736,7 +768,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           </Button>
         </div>
 
-        {/* Left side in RTL: Image Insert + Save + Feedback */}
+        {/* Left side in RTL: View Toggle + Image Insert + Save + Feedback */}
         <div className="flex items-center gap-2 shrink-0">
           {saveFeedback && (
             <span className="text-xs text-emerald-500 font-semibold flex items-center gap-1 animate-in fade-in-0">
@@ -745,13 +777,52 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             </span>
           )}
 
+          {/* View Mode Toggle */}
+          <div className="flex items-center bg-secondary/60 rounded-lg p-0.5 border border-border/40">
+            <button
+              type="button"
+              onClick={() => setViewMode('edit')}
+              disabled={!hasUnsavedChanges && !!noteToEdit && viewMode === 'preview'  ? false : viewMode === 'edit'}
+              className={`h-7 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 transition-all duration-200 ${
+                viewMode === 'edit'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : !hasUnsavedChanges && !!noteToEdit
+                    ? 'text-muted-foreground hover:text-foreground hover:bg-secondary/80 cursor-pointer'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+              }`}
+              title="وضع التعديل"
+            >
+              <PenLine className="h-3.5 w-3.5" />
+              <span>تعديل</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('preview')}
+              disabled={viewMode === 'preview'}
+              className={`h-7 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 transition-all duration-200 ${
+                viewMode === 'preview'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+              }`}
+              title="وضع العرض الاحترافي"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>عرض</span>
+            </button>
+          </div>
+
+          <div className="w-px h-5 bg-border/60" />
+
           {/* Insert Image Button */}
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={handleSelectImage}
-            className="h-8 px-3 text-xs gap-1.5 border-border/60 hover:bg-secondary rounded-md"
+            disabled={viewMode === 'preview'}
+            className={`h-8 px-3 text-xs gap-1.5 border-border/60 hover:bg-secondary rounded-md ${
+              viewMode === 'preview' ? 'opacity-40 cursor-not-allowed' : ''
+            }`}
             title="إدراج صورة من الجهاز"
           >
             <ImageIcon className="h-3.5 w-3.5 text-primary" />
@@ -799,201 +870,291 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       <div className="flex-1 flex overflow-hidden">
         {/* Left/Main Column: Title + Toolbar + TipTap Canvas */}
         <div className="flex-1 flex flex-col overflow-hidden bg-background">
-          {/* Note Title Input */}
+          {/* Note Title */}
           <div className="px-8 pt-4 pb-2 shrink-0 bg-background/50">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="عنوان الملاحظة..."
-              className="w-full text-2xl font-black bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/40 text-right dir-rtl tracking-tight"
-              autoFocus
-            />
+            {viewMode === 'edit' ? (
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="عنوان الملاحظة..."
+                className="w-full text-2xl font-black bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/40 text-right dir-rtl tracking-tight"
+                autoFocus
+              />
+            ) : (
+              <h1 className="w-full text-2xl font-black text-foreground text-right dir-rtl tracking-tight">
+                {title || 'بدون عنوان'}
+              </h1>
+            )}
           </div>
 
-          {/* Rich Text Formatting Toolbar */}
-          <div className="h-9 px-6 border-y border-border/40 bg-card/40 flex items-center justify-between shrink-0 select-none overflow-x-auto gap-0.5">
-            <div className="flex items-center gap-0.5">
-              {/* Undo / Redo */}
-              <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="تراجع (Undo)">
-                <Undo2 className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} title="إعادة (Redo)">
-                <Redo2 className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+          {viewMode === 'edit' ? (
+            <>
+              {/* Rich Text Formatting Toolbar */}
+              <div className="h-9 px-6 border-y border-border/40 bg-card/40 flex items-center justify-between shrink-0 select-none overflow-x-auto gap-0.5">
+                <div className="flex items-center gap-0.5">
+                  {/* Undo / Redo */}
+                  <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="تراجع (Undo)">
+                    <Undo2 className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} title="إعادة (Redo)">
+                    <Redo2 className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
 
-              <ToolbarSep />
+                  <ToolbarSep />
 
-              {/* Text formatting */}
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleBold().run()}
-                isActive={editor.isActive('bold')}
-                title="خط عريض (Bold) - **نص**"
-              >
-                <Bold className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleItalic().run()}
-                isActive={editor.isActive('italic')}
-                title="خط مائل (Italic) - *نص*"
-              >
-                <Italic className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleUnderline().run()}
-                isActive={editor.isActive('underline')}
-                title="خط تحتي (Underline)"
-              >
-                <UnderlineIcon className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleStrike().run()}
-                isActive={editor.isActive('strike')}
-                title="خط يتوسطه خط (Strikethrough)"
-              >
-                <Strikethrough className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleHighlight().run()}
-                isActive={editor.isActive('highlight')}
-                title="تظليل مميز (Highlight)"
-              >
-                <Highlighter className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+                  {/* Text formatting */}
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleBold().run()}
+                    isActive={editor.isActive('bold')}
+                    title="خط عريض (Bold) - **نص**"
+                  >
+                    <Bold className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleItalic().run()}
+                    isActive={editor.isActive('italic')}
+                    title="خط مائل (Italic) - *نص*"
+                  >
+                    <Italic className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleUnderline().run()}
+                    isActive={editor.isActive('underline')}
+                    title="خط تحتي (Underline)"
+                  >
+                    <UnderlineIcon className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleStrike().run()}
+                    isActive={editor.isActive('strike')}
+                    title="خط يتوسطه خط (Strikethrough)"
+                  >
+                    <Strikethrough className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleHighlight().run()}
+                    isActive={editor.isActive('highlight')}
+                    title="تظليل مميز (Highlight)"
+                  >
+                    <Highlighter className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
 
-              <ToolbarSep />
+                  <ToolbarSep />
 
-              {/* Headings */}
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-                isActive={editor.isActive('heading', { level: 1 })}
-                title="عنوان رئيسي (H1)"
-              >
-                <Heading1 className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                isActive={editor.isActive('heading', { level: 2 })}
-                title="عنوان فرعي (H2)"
-              >
-                <Heading2 className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                isActive={editor.isActive('heading', { level: 3 })}
-                title="عنوان فرعي أصغر (H3)"
-              >
-                <Heading3 className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+                  {/* Headings */}
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                    isActive={editor.isActive('heading', { level: 1 })}
+                    title="عنوان رئيسي (H1)"
+                  >
+                    <Heading1 className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                    isActive={editor.isActive('heading', { level: 2 })}
+                    title="عنوان فرعي (H2)"
+                  >
+                    <Heading2 className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+                    isActive={editor.isActive('heading', { level: 3 })}
+                    title="عنوان فرعي أصغر (H3)"
+                  >
+                    <Heading3 className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
 
-              <ToolbarSep />
+                  <ToolbarSep />
 
-              {/* Lists */}
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleBulletList().run()}
-                isActive={editor.isActive('bulletList')}
-                title="قائمة نقطية"
-              >
-                <List className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleOrderedList().run()}
-                isActive={editor.isActive('orderedList')}
-                title="قائمة رقمية"
-              >
-                <ListOrdered className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleTaskList().run()}
-                isActive={editor.isActive('taskList')}
-                title="قائمة مهام تفاعلية"
-              >
-                <CheckSquare className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+                  {/* Lists */}
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleBulletList().run()}
+                    isActive={editor.isActive('bulletList')}
+                    title="قائمة نقطية"
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleOrderedList().run()}
+                    isActive={editor.isActive('orderedList')}
+                    title="قائمة رقمية"
+                  >
+                    <ListOrdered className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleTaskList().run()}
+                    isActive={editor.isActive('taskList')}
+                    title="قائمة مهام تفاعلية"
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
 
-              <ToolbarSep />
+                  <ToolbarSep />
 
-              {/* Code & Quote */}
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleCode().run()}
-                isActive={editor.isActive('code')}
-                title="كود مضمن (`inline`)"
-              >
-                <Code className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-                isActive={editor.isActive('codeBlock')}
-                title="كتلة كود برمجية (Code Block)"
-              >
-                <span className="font-mono text-[11px] font-bold">&lt;/&gt;</span>
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                isActive={editor.isActive('blockquote')}
-                title="اقتباس (Quote)"
-              >
-                <Quote className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().setHorizontalRule().run()}
-                title="فاصل أفقي (Divider)"
-              >
-                <Minus className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+                  {/* Code & Quote */}
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleCode().run()}
+                    isActive={editor.isActive('code')}
+                    title="كود مضمن (`inline`)"
+                  >
+                    <Code className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+                    isActive={editor.isActive('codeBlock')}
+                    title="كتلة كود برمجية (Code Block)"
+                  >
+                    <span className="font-mono text-[11px] font-bold">&lt;/&gt;</span>
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                    isActive={editor.isActive('blockquote')}
+                    title="اقتباس (Quote)"
+                  >
+                    <Quote className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().setHorizontalRule().run()}
+                    title="فاصل أفقي (Divider)"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
 
-              <ToolbarSep />
+                  <ToolbarSep />
 
-              {/* Link */}
-              <ToolbarBtn
-                onClick={handleAddLink}
-                isActive={editor.isActive('link')}
-                title="إدراج أو تعديل رابط"
-              >
-                <LinkIcon className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+                  {/* Link */}
+                  <ToolbarBtn
+                    onClick={handleAddLink}
+                    isActive={editor.isActive('link')}
+                    title="إدراج أو تعديل رابط"
+                  >
+                    <LinkIcon className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
 
-              <ToolbarSep />
+                  <ToolbarSep />
 
-              {/* Text Alignment */}
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().setTextAlign('right').run()}
-                isActive={editor.isActive({ textAlign: 'right' })}
-                title="محاذاة لليمين"
-              >
-                <AlignRight className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().setTextAlign('center').run()}
-                isActive={editor.isActive({ textAlign: 'center' })}
-                title="محاذاة للوسط"
-              >
-                <AlignCenter className="h-3.5 w-3.5" />
-              </ToolbarBtn>
-              <ToolbarBtn
-                onClick={() => editor.chain().focus().setTextAlign('left').run()}
-                isActive={editor.isActive({ textAlign: 'left' })}
-                title="محاذاة لليسار"
-              >
-                <AlignLeft className="h-3.5 w-3.5" />
-              </ToolbarBtn>
+                  {/* Table */}
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+                    title="إدراج جدول (3×3)"
+                  >
+                    <Table2 className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  {editor.isActive('table') && (
+                    <>
+                      <ToolbarBtn
+                        onClick={() => editor.chain().focus().addRowAfter().run()}
+                        title="إضافة صف"
+                      >
+                        <Rows3 className="h-3.5 w-3.5" />
+                      </ToolbarBtn>
+                      <ToolbarBtn
+                        onClick={() => editor.chain().focus().addColumnAfter().run()}
+                        title="إضافة عمود"
+                      >
+                        <Columns3 className="h-3.5 w-3.5" />
+                      </ToolbarBtn>
+                      <ToolbarBtn
+                        onClick={() => editor.chain().focus().mergeCells().run()}
+                        title="دمج الخلايا"
+                      >
+                        <Merge className="h-3.5 w-3.5" />
+                      </ToolbarBtn>
+                      <ToolbarBtn
+                        onClick={() => editor.chain().focus().splitCell().run()}
+                        title="تقسيم الخلية"
+                      >
+                        <Split className="h-3.5 w-3.5" />
+                      </ToolbarBtn>
+                      <ToolbarBtn
+                        onClick={() => editor.chain().focus().deleteTable().run()}
+                        title="حذف الجدول"
+                        className="text-destructive hover:bg-destructive/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </ToolbarBtn>
+                    </>
+                  )}
+
+                  <ToolbarSep />
+
+                  {/* Text Alignment */}
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().setTextAlign('right').run()}
+                    isActive={editor.isActive({ textAlign: 'right' })}
+                    title="محاذاة لليمين"
+                  >
+                    <AlignRight className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().setTextAlign('center').run()}
+                    isActive={editor.isActive({ textAlign: 'center' })}
+                    title="محاذاة للوسط"
+                  >
+                    <AlignCenter className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                  <ToolbarBtn
+                    onClick={() => editor.chain().focus().setTextAlign('left').run()}
+                    isActive={editor.isActive({ textAlign: 'left' })}
+                    title="محاذاة لليسار"
+                  >
+                    <AlignLeft className="h-3.5 w-3.5" />
+                  </ToolbarBtn>
+                </div>
+
+                <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mr-2">
+                  <span className="bg-secondary/60 px-1.5 py-0.5 rounded">WYSIWYG Markdown</span>
+                </div>
+              </div>
+
+              {/* TipTap Editor Scrollable Canvas */}
+              <div className="flex-1 overflow-y-auto px-8 py-4">
+                <EditorContent editor={editor} className="w-full min-h-[500px]" />
+              </div>
+            </>
+          ) : (
+            /* Preview Mode — Beautiful Rendered Content */
+            <div className="flex-1 overflow-y-auto">
+              {/* Preview Banner */}
+              <div className="px-8 py-2 bg-gradient-to-l from-primary/5 via-primary/10 to-transparent border-b border-primary/10 flex items-center gap-2">
+                <Eye className="h-3.5 w-3.5 text-primary" />
+                <span className="text-[11px] font-semibold text-primary">وضع العرض الاحترافي</span>
+                <span className="text-[10px] text-muted-foreground">— اضغط "تعديل" للعودة للتحرير</span>
+              </div>
+              <div className="px-8 py-6">
+                <div
+                  className="note-preview-content"
+                  dangerouslySetInnerHTML={{
+                    __html: (() => {
+                      const plainText = editor.getText();
+                      // Check if content has Markdown syntax (tables, code blocks, headings, etc.)
+                      const hasMarkdownSyntax = /^#{1,6}\s|^```|^\|.*\|.*\||^>\s|^- |^\d+\. |\*\*.*\*\*/m.test(plainText);
+                      if (hasMarkdownSyntax) {
+                        // Use marked to render Markdown from plain text
+                        return marked.parse(plainText) as string;
+                      }
+                      // Otherwise use TipTap's HTML output
+                      return editor.getHTML();
+                    })()
+                  }}
+                />
+              </div>
             </div>
-
-            <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mr-2">
-              <span className="bg-secondary/60 px-1.5 py-0.5 rounded">WYSIWYG Markdown</span>
-            </div>
-          </div>
-
-          {/* TipTap Editor Scrollable Canvas */}
-          <div className="flex-1 overflow-y-auto px-8 py-4">
-            <EditorContent editor={editor} className="w-full min-h-[500px]" />
-          </div>
+          )}
 
           {/* Bottom Status Bar */}
           <div className="h-8 px-6 border-t border-border/40 bg-card/60 flex items-center justify-between text-[11px] text-muted-foreground font-mono shrink-0">
             <div className="flex items-center gap-4">
               <span>{wordCount} كلمة</span>
               <span>{charCount} حرف</span>
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                viewMode === 'preview'
+                  ? 'bg-primary/10 text-primary'
+                  : 'bg-secondary/60 text-muted-foreground'
+              }`}>
+                {viewMode === 'preview' ? '👁 عرض' : '✏️ تعديل'}
+              </span>
               {images.length > 0 && (
                 <div className="flex items-center gap-1.5 mr-2">
                   <span className="text-primary font-bold">{images.length} صورة:</span>
@@ -1013,7 +1174,10 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
               )}
             </div>
             <div className="text-[10px] opacity-75 hidden sm:block">
-              نقر مزدوج على أي صورة لتكبيرها | أزرار التحكم بالحجم تظهر فوق الصورة
+              {viewMode === 'preview'
+                ? 'وضع القراءة — المحتوى معروض بشكل احترافي'
+                : 'نقر مزدوج على أي صورة لتكبيرها | أزرار التحكم بالحجم تظهر فوق الصورة'
+              }
             </div>
           </div>
         </div>

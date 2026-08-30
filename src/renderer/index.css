@@ -496,3 +496,431 @@
   background-color: rgba(255, 129, 130, 0.1);
 }
 
+/* ============================================
+   TipTap Table Styles (Editor Mode)
+   ============================================ */
+
+.tiptap-editor-content .tiptap-table {
+  border-collapse: collapse;
+  table-layout: auto;
+  width: 100%;
+  margin: 1rem 0;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid hsl(var(--border));
+}
+
+.tiptap-editor-content .tiptap-table td,
+.tiptap-editor-content .tiptap-table th {
+  border: 1px solid hsl(var(--border));
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+  text-align: right;
+  position: relative;
+  min-width: 80px;
+}
+
+.tiptap-editor-content .tiptap-table th {
+  background: hsl(var(--secondary));
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: hsl(var(--foreground));
+}
+
+.tiptap-editor-content .tiptap-table td {
+  font-size: 0.8rem;
+}
+
+.tiptap-editor-content .tiptap-table td > *,
+.tiptap-editor-content .tiptap-table th > * {
+  margin-bottom: 0;
+}
+
+/* Selected cell highlight */
+.tiptap-editor-content .tiptap-table .selectedCell {
+  background: hsl(var(--primary) / 0.1);
+  border-color: hsl(var(--primary) / 0.4);
+}
+
+/* Column resize handle */
+.tiptap-editor-content .tiptap-table .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background-color: hsl(var(--primary) / 0.5);
+  pointer-events: none;
+}
+
+.tiptap-editor-content .tableWrapper {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+/* Prosemirror resize cursor */
+.tiptap-editor-content.resize-cursor {
+  cursor: col-resize;
+}
+
+/* ============================================
+   Note Preview Mode — Professional Rendering
+   ============================================ */
+
+.note-preview-content {
+  font-size: 0.9rem;
+  line-height: 1.9;
+  color: hsl(var(--foreground));
+  direction: rtl;
+  text-align: right;
+  max-width: 100%;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Preview Paragraphs */
+.note-preview-content p {
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+/* Preview Headings */
+.note-preview-content h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  margin-top: 2rem;
+  margin-bottom: 1rem;
+  color: hsl(var(--foreground));
+  border-bottom: 2px solid hsl(var(--primary) / 0.2);
+  padding-bottom: 0.75rem;
+  letter-spacing: -0.02em;
+}
+
+.note-preview-content h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+  color: hsl(var(--foreground));
+  padding-right: 0.75rem;
+  border-right: 3px solid hsl(var(--primary) / 0.5);
+}
+
+.note-preview-content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: hsl(var(--foreground) / 0.9);
+}
+
+/* Preview Bold / Italic / Underline */
+.note-preview-content strong {
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+.note-preview-content em {
+  font-style: italic;
+}
+
+.note-preview-content u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--primary) / 0.4);
+}
+
+.note-preview-content s {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+/* Preview Highlight */
+.note-preview-content mark {
+  background: linear-gradient(120deg, hsl(48 96% 60% / 0.25) 0%, hsl(48 96% 60% / 0.45) 100%);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+/* Preview Inline Code */
+.note-preview-content code {
+  background: hsl(var(--secondary));
+  color: hsl(var(--primary));
+  border: 1px solid hsl(var(--border));
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 0.8rem;
+  font-family: 'Inconsolata', 'Consolas', monospace;
+  font-weight: 600;
+}
+
+/* Preview Code Blocks */
+.note-preview-content pre {
+  background: hsl(225 25% 6%);
+  color: hsl(210 40% 90%);
+  border: 1px solid hsl(var(--border) / 0.4);
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+  margin: 1rem 0;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  direction: ltr;
+  text-align: left;
+  position: relative;
+  box-shadow: 0 4px 16px hsl(0 0% 0% / 0.15), inset 0 1px 0 hsl(0 0% 100% / 0.03);
+}
+
+.note-preview-content pre code {
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+/* Preview Code Block syntax colors (same as editor) */
+.note-preview-content pre .hljs-comment,
+.note-preview-content pre .hljs-quote { color: #6a737d; }
+.note-preview-content pre .hljs-keyword,
+.note-preview-content pre .hljs-selector-tag { color: #ff7b72; }
+.note-preview-content pre .hljs-string,
+.note-preview-content pre .hljs-addition { color: #a5d6ff; }
+.note-preview-content pre .hljs-number,
+.note-preview-content pre .hljs-literal { color: #79c0ff; }
+.note-preview-content pre .hljs-function,
+.note-preview-content pre .hljs-title { color: #d2a8ff; }
+.note-preview-content pre .hljs-variable,
+.note-preview-content pre .hljs-attr { color: #ffa657; }
+.note-preview-content pre .hljs-built_in { color: #ffa657; }
+.note-preview-content pre .hljs-type,
+.note-preview-content pre .hljs-class { color: #7ee787; }
+.note-preview-content pre .hljs-deletion {
+  color: #ffa198;
+  background-color: rgba(255, 129, 130, 0.1);
+}
+
+/* Preview Blockquote */
+.note-preview-content blockquote {
+  border-right: 4px solid hsl(var(--primary) / 0.4);
+  padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  margin: 1rem 0;
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+  background: linear-gradient(135deg, hsl(var(--secondary) / 0.4) 0%, hsl(var(--secondary) / 0.15) 100%);
+  border-radius: 0 8px 8px 0;
+  position: relative;
+}
+
+.note-preview-content blockquote::before {
+  content: '❝';
+  position: absolute;
+  top: -8px;
+  right: 12px;
+  font-size: 1.5rem;
+  color: hsl(var(--primary) / 0.2);
+  font-style: normal;
+}
+
+/* Preview Lists */
+.note-preview-content ul {
+  list-style: disc;
+  padding-right: 1.75rem;
+  margin: 0.75rem 0;
+}
+
+.note-preview-content ol {
+  list-style: decimal;
+  padding-right: 1.75rem;
+  margin: 0.75rem 0;
+}
+
+.note-preview-content li {
+  margin-bottom: 0.35rem;
+  padding-right: 0.25rem;
+}
+
+.note-preview-content li p {
+  margin-bottom: 0.15rem;
+}
+
+/* Preview Task Lists */
+.note-preview-content ul[data-type="taskList"] {
+  list-style: none;
+  padding-right: 0;
+}
+
+.note-preview-content ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  transition: background-color 0.15s;
+}
+
+.note-preview-content ul[data-type="taskList"] li:hover {
+  background: hsl(var(--secondary) / 0.3);
+}
+
+.note-preview-content ul[data-type="taskList"] li > label {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.note-preview-content ul[data-type="taskList"] li > label input[type="checkbox"] {
+  accent-color: hsl(var(--primary));
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.note-preview-content ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+
+.note-preview-content ul[data-type="taskList"] li[data-checked="true"] > div p {
+  text-decoration: line-through;
+  opacity: 0.4;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Preview Horizontal Rule */
+.note-preview-content hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, hsl(var(--border)) 20%, hsl(var(--primary) / 0.3) 50%, hsl(var(--border)) 80%, transparent 100%);
+  margin: 2rem 0;
+}
+
+/* Preview Links */
+.note-preview-content a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--primary) / 0.3);
+  transition: all 0.15s;
+  font-weight: 500;
+}
+
+.note-preview-content a:hover {
+  text-decoration-color: hsl(var(--primary));
+  opacity: 0.85;
+}
+
+/* Preview Images */
+.note-preview-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid hsl(var(--border) / 0.5);
+  box-shadow: 0 4px 20px hsl(0 0% 0% / 0.1);
+  margin: 1rem auto;
+  display: block;
+}
+
+/* Preview Image Wrapper (from TipTap) */
+.note-preview-content .tiptap-resizable-image-wrapper {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 1.5rem 0;
+}
+
+.note-preview-content .tiptap-resizable-image-wrapper[data-align="right"] { text-align: right; }
+.note-preview-content .tiptap-resizable-image-wrapper[data-align="center"] { text-align: center; }
+.note-preview-content .tiptap-resizable-image-wrapper[data-align="left"] { text-align: left; }
+
+.note-preview-content .tiptap-image-frame {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* Hide edit controls in preview */
+.note-preview-content .tiptap-image-floating-toolbar,
+.note-preview-content .tiptap-resize-handle,
+.note-preview-content .tiptap-image-size-badge {
+  display: none !important;
+}
+
+/* ============================================
+   Preview Table Styles — Professional
+   ============================================ */
+
+.note-preview-content .tableWrapper {
+  overflow-x: auto;
+  margin: 1.25rem 0;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px hsl(0 0% 0% / 0.06);
+}
+
+.note-preview-content table,
+.note-preview-content .tiptap-table {
+  border-collapse: collapse;
+  table-layout: auto;
+  width: 100%;
+  border: 1px solid hsl(var(--border) / 0.6);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 0.85rem;
+}
+
+.note-preview-content table td,
+.note-preview-content table th,
+.note-preview-content .tiptap-table td,
+.note-preview-content .tiptap-table th {
+  border: 1px solid hsl(var(--border) / 0.5);
+  padding: 0.6rem 1rem;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.note-preview-content table th,
+.note-preview-content .tiptap-table th {
+  background: linear-gradient(180deg, hsl(var(--secondary)) 0%, hsl(var(--secondary) / 0.7) 100%);
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: hsl(var(--foreground));
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.note-preview-content table td,
+.note-preview-content .tiptap-table td {
+  font-size: 0.83rem;
+  color: hsl(var(--foreground) / 0.9);
+}
+
+/* Alternating row colors */
+.note-preview-content table tbody tr:nth-child(even),
+.note-preview-content .tiptap-table tbody tr:nth-child(even) {
+  background: hsl(var(--secondary) / 0.2);
+}
+
+/* Row hover */
+.note-preview-content table tbody tr:hover,
+.note-preview-content .tiptap-table tbody tr:hover {
+  background: hsl(var(--primary) / 0.06);
+}
+
+/* Inline code inside table cells */
+.note-preview-content table code,
+.note-preview-content .tiptap-table code {
+  font-size: 0.75rem;
+  padding: 1px 5px;
+}
+
+/* Remove inner margin for table cell content */
+.note-preview-content table td > *:last-child,
+.note-preview-content table th > *:last-child,
+.note-preview-content .tiptap-table td > *:last-child,
+.note-preview-content .tiptap-table th > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Hide column resize handle in preview */
+.note-preview-content .column-resize-handle {
+  display: none !important;
+}
