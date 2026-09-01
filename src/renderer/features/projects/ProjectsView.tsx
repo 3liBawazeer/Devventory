@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { FolderKanban, Plus, Search, Globe, Code, Trash2, Edit, FolderOpen } from 'lucide-react';
+import { FolderKanban, Plus, Search, Globe, Code, Trash2, Edit } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Project, ProjectStatus } from '@shared/types/project.types';
 import { formatRelativeTime } from '../../lib/formatters';
+import { formatDate } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 import { OpenInAppMenu } from '../../components/projects/OpenInAppMenu';
+import { getPriorityLabel } from '../../lib/utils';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface ProjectsViewProps {
   onSelectProject: (projectId: number) => void;
@@ -22,6 +25,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   onOpenEditProjectModal,
   onDeleteProject,
 }) => {
+  const { isRTL, language, t } = useLanguage();
   const [projectsList, setProjectsList] = useState<Project[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -52,46 +56,55 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   });
 
   const statusLabel = (s: ProjectStatus) =>
-    ({ active: 'نشط', paused: 'متوقف', completed: 'مكتمل', archived: 'مؤرشف' }[s] || s);
+  ({
+    active: t.common.active,
+    paused: t.common.paused,
+    completed: t.common.completed,
+    archived: t.common.archived,
+  }[s] || s);
+
   const statusColor = (s: ProjectStatus) =>
-    ({
-      active: 'bg-emerald-500',
-      paused: 'bg-amber-500',
-      completed: 'bg-primary',
-      archived: 'bg-muted-foreground',
-    }[s] || 'bg-muted-foreground');
+  ({
+    active: 'bg-emerald-500',
+    paused: 'bg-amber-500',
+    completed: 'bg-primary',
+    archived: 'bg-muted-foreground',
+  }[s] || 'bg-muted-foreground');
 
   const tabs = [
-    { id: 'all', label: 'الكل' },
-    { id: 'active', label: 'النشطة' },
-    { id: 'paused', label: 'المتوقفة' },
-    { id: 'completed', label: 'المكتملة' },
-    { id: 'archived', label: 'المؤرشفة' },
+    { id: 'all', label: t.projects.filterAll },
+    { id: 'active', label: t.projects.filterActive },
+    { id: 'paused', label: t.projects.filterPaused },
+    { id: 'completed', label: t.projects.filterCompleted },
+    { id: 'archived', label: t.projects.filterArchived },
   ];
 
   return (
     <div className="p-6 space-y-5 w-full animate-in fade-in-0 duration-200">
       <div className="flex items-center justify-between">
-        <h1 className="text-base font-bold text-foreground">المشاريع</h1>
+        <h1 className="text-base font-bold text-foreground">{t.projects.title}</h1>
         <Button
           onClick={onOpenNewProjectModal}
           size="sm"
           className="h-7 px-3 text-[11px] gap-1.5 bg-primary text-white rounded-md"
         >
           <Plus className="h-3 w-3" />
-          مشروع جديد
+          {t.projects.newProject}
         </Button>
       </div>
 
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-4">
         <div className="relative w-64">
-          <Search className="h-3.5 w-3.5 absolute right-2.5 top-[7px] text-muted-foreground" />
+          <Search
+            className={`h-3.5 w-3.5 absolute top-[7px] text-muted-foreground ${isRTL ? 'right-2.5' : 'left-2.5'
+              }`}
+          />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث في المشاريع أو المسارات..."
-            className="pr-8 h-7 text-[11px]"
+            placeholder={t.projects.searchPlaceholder}
+            className={`h-7 text-[11px] ${isRTL ? 'pr-8' : 'pl-8'}`}
           />
         </div>
         <div className="flex items-center gap-px bg-secondary p-0.5 rounded-lg">
@@ -99,11 +112,10 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             <button
               key={tab.id}
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors ${
-                statusFilter === tab.id
+              className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors ${statusFilter === tab.id
                   ? 'bg-card text-foreground border border-border/60'
                   : 'text-muted-foreground hover:text-foreground border border-transparent'
-              }`}
+                }`}
             >
               {tab.label}
             </button>
@@ -115,23 +127,23 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       {filteredProjects.length === 0 ? (
         <EmptyState
           icon={FolderKanban}
-          title="لا توجد مشاريع"
-          description="أضف أول مشروع برمجي."
-          actionLabel="إضافة مشروع"
+          title={t.projects.emptyTitle}
+          description={t.projects.emptyDesc}
+          actionLabel={t.projects.newProject}
           onAction={onOpenNewProjectModal}
         />
       ) : (
         <Card>
           <CardContent className="p-0">
-            <table className="w-full text-right text-xs">
+            <table className="w-full text-start text-xs">
               <thead>
                 <tr className="text-muted-foreground border-b border-border/40">
-                  <th className="py-2.5 px-4 font-medium text-[11px]">المشروع</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">الحالة</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">الأولوية</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">المجلد والتطبيقات</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">الروابط</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">آخر نشاط</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.name}</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.status}</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.priority}</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.folderAndApps}</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.links}</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.lastActivity}</th>
                   <th className="py-2.5 px-4 font-medium text-[11px] w-20"></th>
                 </tr>
               </thead>
@@ -159,7 +171,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-4">
-                      <Badge variant="outline" className="text-[10px] font-mono">
+                      <Badge variant="outline" className="text-[10px] font-mono uppercase">
                         {project.priority}
                       </Badge>
                     </td>
@@ -188,7 +200,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       </div>
                     </td>
                     <td className="py-2.5 px-4 text-[10px] text-muted-foreground font-mono">
-                      {formatRelativeTime(project.lastActivityAt)}
+                      {formatRelativeTime(project.lastActivityAt, language)}
                     </td>
                     <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -197,7 +209,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                           size="icon"
                           className="h-6 w-6 text-muted-foreground hover:text-foreground"
                           onClick={() => onOpenEditProjectModal(project)}
-                          title="تعديل المشروع"
+                          title={t.common.edit}
                         >
                           <Edit className="h-3 w-3" />
                         </Button>
@@ -206,7 +218,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                           size="icon"
                           className="h-6 w-6 text-muted-foreground hover:text-destructive"
                           onClick={() => onDeleteProject(project)}
-                          title="حذف المشروع"
+                          title={t.common.delete}
                         >
                           <Trash2 className="h-3 w-3" />
                         </Button>

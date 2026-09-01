@@ -12,6 +12,7 @@ import {
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/select';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface NewTaskModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
   onSuccess,
   defaultProjectId,
 }) => {
+  const { isRTL, t } = useLanguage();
   const [projectsList, setProjectsList] = useState<any[]>([]);
 
   const {
@@ -72,11 +74,11 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
         onSuccess();
         onClose();
       } else {
-        alert(res.error || 'تعذر إنشاء المهمة');
+        alert(res.error || (isRTL ? 'تعذر إنشاء المهمة' : 'Failed to create task'));
       }
     } catch (err: any) {
       console.error(err);
-      alert('حدث خطأ أثناء حفظ المهمة');
+      alert(isRTL ? 'حدث خطأ أثناء حفظ المهمة' : 'Error saving task');
     }
   };
 
@@ -84,19 +86,23 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base font-bold">إضافة مهمة جديدة</DialogTitle>
+          <DialogTitle className="text-base font-bold">
+            {isRTL ? 'إضافة مهمة جديدة' : 'Add New Task'}
+          </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold mb-1">المشروع *</label>
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'المشروع *' : 'Project *'}
+            </label>
             <Select
               key={`task-proj-select-${selectedProjectId}`}
               value={selectedProjectId ? String(selectedProjectId) : undefined}
               onValueChange={(val) => setValue('projectId', Number(val))}
             >
               <SelectTrigger>
-                <SelectValue placeholder="اختر المشروع..." />
+                <SelectValue placeholder={isRTL ? 'اختر المشروع...' : 'Select project...'} />
               </SelectTrigger>
               <SelectContent>
                 {projectsList.map((p) => (
@@ -110,49 +116,58 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">عنوان المهمة *</label>
-            <Input {...register('title')} placeholder="مثال: إصلاح خطأ استعلام الدفع في خادم Production" />
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'عنوان المهمة *' : 'Task Title *'}
+            </label>
+            <Input
+              {...register('title')}
+              placeholder={isRTL ? 'مثال: إصلاح خطأ استعلام الدفع في خادم Production' : 'e.g. Fix checkout session timeout in production'}
+            />
             {errors.title && <p className="text-rose-400 mt-1">{errors.title.message as string}</p>}
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">الوصف التفصيلي</label>
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'الوصف التفصيلي' : 'Detailed Description'}
+            </label>
             <textarea
               {...register('description')}
               rows={2}
-              placeholder="خطوات التنفيذ، ملاحظات التعديل..."
+              placeholder={isRTL ? 'خطوات التنفيذ، ملاحظات التعديل...' : 'Implementation details or notes...'}
               className="w-full rounded-md border border-input bg-background/50 p-2 text-xs outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold mb-1">الأولوية</label>
+              <label className="block font-semibold mb-1">{t.common.priority}</label>
               <Select defaultValue="medium" onValueChange={(val: any) => setValue('priority', val)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="low">منخفضة</SelectItem>
-                  <SelectItem value="medium">متوسطة</SelectItem>
-                  <SelectItem value="high">عالية</SelectItem>
-                  <SelectItem value="urgent">عاجلة (Urgent)</SelectItem>
+                  <SelectItem value="low">{t.tasks.priorities.low}</SelectItem>
+                  <SelectItem value="medium">{t.tasks.priorities.medium}</SelectItem>
+                  <SelectItem value="high">{t.tasks.priorities.high}</SelectItem>
+                  <SelectItem value="urgent">{t.tasks.priorities.urgent}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">تاريخ الاستحقاق</label>
+              <label className="block font-semibold mb-1">
+                {isRTL ? 'تاريخ الاستحقاق' : 'Due Date'}
+              </label>
               <Input type="date" {...register('dueDate')} />
             </div>
           </div>
 
           <DialogFooter className="pt-4 border-t border-border/60">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
-              إلغاء
+              {t.common.cancel}
             </Button>
             <Button type="submit" size="sm" disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              حفظ المهمة
+              {t.common.save}
             </Button>
           </DialogFooter>
         </form>

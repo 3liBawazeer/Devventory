@@ -154,6 +154,46 @@ export function registerSystemIpc() {
             }
             return { success: true };
 
+          case 'antigravity':
+            if (platform === 'darwin') {
+              exec(`open -a "Antigravity" "${folderPath}"`, (err) => {
+                if (err) {
+                  exec(`open -a "Antigravity IDE" "${folderPath}"`, (err2) => {
+                    if (err2) exec(`agy "${folderPath}"`);
+                  });
+                }
+              });
+            } else {
+              exec(`antigravity "${folderPath}"`, (err) => {
+                if (err) exec(`agy "${folderPath}"`);
+              });
+            }
+            return { success: true };
+
+          case 'other': {
+            const win = BrowserWindow.fromWebContents(_event.sender) || BrowserWindow.getFocusedWindow() || undefined;
+            const appResult = await dialog.showOpenDialog(win as any, {
+              title: 'اختر التطبيق لفتح المجلد',
+              buttonLabel: 'فتح بهذا التطبيق',
+              defaultPath: platform === 'darwin' ? '/Applications' : undefined,
+              properties: ['openFile'],
+              filters:
+                platform === 'darwin'
+                  ? [{ name: 'Applications', extensions: ['app'] }]
+                  : [{ name: 'Executables', extensions: ['exe', 'bat', 'cmd'] }],
+            });
+            if (appResult.canceled || !appResult.filePaths || !appResult.filePaths.length) {
+              return { success: false, canceled: true };
+            }
+            const selectedApp = appResult.filePaths[0];
+            if (platform === 'darwin') {
+              exec(`open -a "${selectedApp}" "${folderPath}"`);
+            } else {
+              exec(`"${selectedApp}" "${folderPath}"`);
+            }
+            return { success: true };
+          }
+
           case 'finder':
           default:
             await shell.openPath(folderPath);

@@ -1,6 +1,16 @@
-export function formatCurrency(amount: number, currency = 'USD'): string {
+export function getCurrentLanguage(): 'ar' | 'en' {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem('monjez_language');
+    if (saved === 'en' || saved === 'ar') return saved;
+  }
+  return 'ar';
+}
+
+export function formatCurrency(amount: number, currency = 'USD', lang?: 'ar' | 'en'): string {
+  const currentLang = lang || getCurrentLanguage();
+  const locale = currentLang === 'ar' ? 'ar-SA' : 'en-US';
   try {
-    return new Intl.NumberFormat('ar-EG', {
+    return new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,
       maximumFractionDigits: 2,
@@ -10,11 +20,13 @@ export function formatCurrency(amount: number, currency = 'USD'): string {
   }
 }
 
-export function formatDate(dateString?: string | null): string {
-  if (!dateString) return 'غير محدد';
+export function formatDate(dateString?: string | null, lang?: 'ar' | 'en'): string {
+  const currentLang = lang || getCurrentLanguage();
+  if (!dateString) return currentLang === 'ar' ? 'غير محدد' : 'Unspecified';
   try {
     const d = new Date(dateString);
-    return new Intl.DateTimeFormat('ar-EG', {
+    const locale = currentLang === 'ar' ? 'ar-SA' : 'en-US';
+    return new Intl.DateTimeFormat(locale, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -24,7 +36,8 @@ export function formatDate(dateString?: string | null): string {
   }
 }
 
-export function formatRelativeTime(dateString?: string | null): string {
+export function formatRelativeTime(dateString?: string | null, lang?: 'ar' | 'en'): string {
+  const currentLang = lang || getCurrentLanguage();
   if (!dateString) return '';
   try {
     const d = new Date(dateString);
@@ -34,12 +47,21 @@ export function formatRelativeTime(dateString?: string | null): string {
     const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
-    if (diffMins < 1) return 'الآن';
-    if (diffMins < 60) return `منذ ${diffMins} دقيقة`;
-    if (diffHours < 24) return `منذ ${diffHours} ساعة`;
-    if (diffDays === 1) return 'أمس';
-    if (diffDays < 30) return `منذ ${diffDays} يومًا`;
-    return formatDate(dateString);
+    if (currentLang === 'ar') {
+      if (diffMins < 1) return 'الآن';
+      if (diffMins < 60) return `منذ ${diffMins} دقيقة`;
+      if (diffHours < 24) return `منذ ${diffHours} ساعة`;
+      if (diffDays === 1) return 'أمس';
+      if (diffDays < 30) return `منذ ${diffDays} يومًا`;
+      return formatDate(dateString, 'ar');
+    } else {
+      if (diffMins < 1) return 'Just now';
+      if (diffMins < 60) return `${diffMins}m ago`;
+      if (diffHours < 24) return `${diffHours}h ago`;
+      if (diffDays === 1) return 'Yesterday';
+      if (diffDays < 30) return `${diffDays}d ago`;
+      return formatDate(dateString, 'en');
+    }
   } catch (e) {
     return dateString;
   }

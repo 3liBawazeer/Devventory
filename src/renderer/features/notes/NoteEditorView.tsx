@@ -41,15 +41,23 @@ import {
   Columns3,
   Merge,
   Split,
+  CornerDownLeft,
+  X,
+  Eraser,
+  Settings2,
+  Sparkles,
 } from 'lucide-react';
 import { Note, NoteType } from '@shared/types/note.types';
 import { Task } from '@shared/types/task.types';
 import { Project } from '@shared/types/project.types';
 import { ImageLightbox } from '../../components/common/ImageLightbox';
+import { AiExtractTasksModal } from '../../components/modals/AiExtractTasksModal';
+import { AiSettingsModal } from '../../components/modals/AiSettingsModal';
 import { marked } from 'marked';
 
 // TipTap imports
 import { useEditor, EditorContent } from '@tiptap/react';
+import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -308,6 +316,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   onSuccess,
   backLabel = 'العودة للملاحظات',
 }) => {
+  const [currentNote, setCurrentNote] = useState<Note | null>(noteToEdit || null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number>(defaultProjectId || (noteToEdit ? noteToEdit.projectId : 1));
   const [title, setTitle] = useState(noteToEdit?.title || '');
@@ -317,8 +326,17 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    setCurrentNote(noteToEdit || null);
+  }, [noteToEdit]);
+
   // View mode: 'edit' or 'preview'
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>(noteToEdit ? 'preview' : 'edit');
+
+  // AI modal state
+  const [isAiExtractOpen, setIsAiExtractOpen] = useState(false);
+  const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
+  const [aiHasKey, setAiHasKey] = useState(false);
 
   // Lightbox modal state
   const [activeLightboxImg, setActiveLightboxImg] = useState<{ url: string; title: string } | null>(null);
@@ -327,6 +345,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [isAddingTask, setIsAddingTask] = useState(false);
+  const [linkedAnchor, setLinkedAnchor] = useState<string | null>(null);
+  const newTaskInputRef = useRef<HTMLInputElement>(null);
 
   // Register lightbox trigger
   useEffect(() => {
@@ -519,6 +539,167 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
   }, [editor]);
 
+  // Action from BubbleMenu: link selected text to a task
+  const handleCreateTaskFromSelection = () => {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    const selectedText = editor.state.doc.textBetween(from, to, ' ').trim();
+    if (!selectedText) return;
+
+    const snippet = selectedText.length > 100 ? selectedText.slice(0, 97) + '...' : selectedText;
+    setLinkedAnchor(snippet);
+
+    // Apply gentle highlight to the selected text so it stands out
+    editor.chain().focus().setHighlight().run();
+
+    // Focus the task title input in the sidebar
+    setTimeout(() => {
+      newTaskInputRef.current?.focus();
+    }, 80);
+  };
+
+  // Remove highlight formatting from specific text snippet
+  const removeHighlightForText = (rawText: string) => {
+    if (!editor || !rawText) return;
+    let clean = rawText.replace(/^quote:\s*/, '').trim();
+    if (clean.endsWith('...')) {
+      clean = clean.slice(0, -3).trim();
+    }
+    if (!clean) return;
+
+    const doc = editor.state.doc;
+    const rangesToRemove: { from: number; to: number }[] = [];
+
+    doc.descendants((node, pos) => {
+      if (node.isText && node.text && node.text.includes(clean)) {
+        let index = node.text.indexOf(clean);
+        while (index !== -1) {
+          rangesToRemove.push({
+            from: pos + index,
+            to: pos + index + clean.length,
+          });
+          index = node.text.indexOf(clean, index + clean.length);
+        }
+      }
+      return true;
+    });
+
+    if (rangesToRemove.length > 0) {
+      const originalSelection = editor.state.selection;
+      let chain = editor.chain();
+      for (const range of rangesToRemove) {
+        chain = chain.setTextSelection(range).unsetHighlight();
+      }
+      try {
+        chain = chain.setTextSelection(originalSelection);
+      } catch {
+        // ignore out of bounds
+      }
+      chain.run();
+      setHasUnsavedChanges(true);
+    }
+  };
+
+  // Clean all orphaned highlights in document that don't belong to any active task
+  const handleCleanOrphanedHighlights = () => {
+    if (!editor) return;
+    const activeQuotes = tasks
+      .filter((t) => t.description?.startsWith('quote:'))
+      .map((t) => {
+        let q = t.description!.replace(/^quote:\s*/, '').trim();
+        if (q.endsWith('...')) q = q.slice(0, -3).trim();
+        return q;
+      })
+      .filter(Boolean);
+
+    const doc = editor.state.doc;
+    const rangesToUnset: { from: number; to: number }[] = [];
+
+    doc.descendants((node, pos) => {
+      if (node.isText && node.marks && node.marks.some((m) => m.type.name === 'highlight')) {
+        const text = node.text || '';
+        const isLinkedToActiveTask = activeQuotes.some(
+          (q) => text.includes(q) || q.includes(text)
+        );
+        if (!isLinkedToActiveTask) {
+          rangesToUnset.push({ from: pos, to: pos + node.nodeSize });
+        }
+      }
+      return true;
+    });
+
+    if (rangesToUnset.length > 0) {
+      let chain = editor.chain();
+      for (const r of rangesToUnset) {
+        chain = chain.setTextSelection(r).unsetHighlight();
+      }
+      chain.run();
+      setHasUnsavedChanges(true);
+    }
+  };
+
+  const handleClearLinkedAnchor = () => {
+    if (linkedAnchor) {
+      const otherTasksWithQuote = tasks.some((t) => t.description?.includes(linkedAnchor));
+      if (!otherTasksWithQuote) {
+        removeHighlightForText(linkedAnchor);
+      }
+    }
+    setLinkedAnchor(null);
+  };
+
+  // Jump smoothly to the quoted text in the note and highlight it
+  const handleJumpToAnchor = (quoteWithPrefix: string) => {
+    if (!quoteWithPrefix) return;
+    const cleanQuote = quoteWithPrefix.replace(/^quote:\s*/, '').trim();
+    if (!cleanQuote) return;
+
+    // 1. In TipTap Editor state: find text position and set selection
+    if (editor) {
+      const doc = editor.state.doc;
+      let foundPos = -1;
+      doc.descendants((node, pos) => {
+        if (foundPos !== -1) return false;
+        if (node.isText && node.text && node.text.includes(cleanQuote)) {
+          foundPos = pos + node.text.indexOf(cleanQuote);
+          return false;
+        }
+        return true;
+      });
+
+      if (foundPos !== -1) {
+        editor.commands.setTextSelection({
+          from: foundPos,
+          to: foundPos + cleanQuote.length,
+        });
+        editor.commands.focus();
+      }
+    }
+
+    // 2. Locate DOM element in editor canvas and scroll + flash highlight
+    const editorCanvas = document.querySelector('.tiptap-editor-content') || document.querySelector('.ProseMirror') || document.querySelector('.note-preview-content');
+    if (editorCanvas) {
+      const candidateElements = editorCanvas.querySelectorAll('p, h1, h2, h3, li, blockquote, mark, span');
+      let targetEl: HTMLElement | null = null;
+
+      for (let i = 0; i < candidateElements.length; i++) {
+        const el = candidateElements[i] as HTMLElement;
+        if (el.textContent && el.textContent.includes(cleanQuote)) {
+          targetEl = el;
+          break;
+        }
+      }
+
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetEl.classList.add('transition-all', 'duration-500', 'bg-amber-500/30', 'ring-2', 'ring-amber-500/70', 'rounded', 'px-1');
+        setTimeout(() => {
+          targetEl?.classList.remove('bg-amber-500/30', 'ring-2', 'ring-amber-500/70', 'rounded', 'px-1');
+        }, 2200);
+      }
+    }
+  };
+
   // Add a task linked to this note
   const handleAddTask = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -526,10 +707,12 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
     setIsAddingTask(true);
     try {
+      const description = linkedAnchor ? `quote:${linkedAnchor}` : undefined;
       const res = await window.api.tasks.create({
         projectId: projectId,
-        noteId: noteToEdit ? noteToEdit.id : undefined,
+        noteId: currentNote ? currentNote.id : undefined,
         title: newTaskTitle.trim(),
+        description,
         status: 'todo',
         priority: 'medium',
       });
@@ -537,6 +720,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       if (res.success && res.data) {
         setTasks((prev) => [...prev, res.data]);
         setNewTaskTitle('');
+        setLinkedAnchor(null);
       }
     } catch (err) {
       console.error('Failed to add task:', err);
@@ -552,12 +736,24 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       await window.api.tasks.update({ id: task.id, status: nextStatus });
     } catch (err) {
       console.error(err);
-      if (noteToEdit) loadNoteTasks(noteToEdit.id);
+      if (currentNote) loadNoteTasks(currentNote.id);
     }
   };
 
   const handleDeleteTask = async (taskId: number) => {
+    const taskToDelete = tasks.find((t) => t.id === taskId);
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
+
+    if (taskToDelete?.description?.startsWith('quote:') && editor) {
+      const cleanQuote = taskToDelete.description.replace(/^quote:\s*/, '').trim();
+      const otherTasksWithQuote = tasks.some(
+        (t) => t.id !== taskId && t.description?.includes(cleanQuote)
+      );
+      if (!otherTasksWithQuote) {
+        removeHighlightForText(cleanQuote);
+      }
+    }
+
     try {
       await window.api.tasks.delete(taskId);
     } catch (err) {
@@ -578,9 +774,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       const contentHtml = editor.getHTML();
       const contentPlain = editor.getText();
 
-      if (noteToEdit) {
+      if (currentNote) {
         const res = await window.api.notes.update({
-          id: noteToEdit.id,
+          id: currentNote.id,
           title: title.trim(),
           content: contentPlain,
           contentHtml,
@@ -590,7 +786,6 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         });
         if (res.success) {
           setHasUnsavedChanges(false);
-          setViewMode('preview');
           setSaveFeedback('تم حفظ التعديلات بنجاح (⌘S)');
           setTimeout(() => setSaveFeedback(null), 2500);
           onSuccess();
@@ -608,18 +803,18 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           images,
         });
         if (res.success && res.data) {
-          const createdNoteId = res.data.id;
+          const createdNote = res.data;
+          setCurrentNote(createdNote);
           for (const task of tasks) {
             if (!task.noteId) {
-              await window.api.tasks.update({ id: task.id, noteId: createdNoteId });
+              await window.api.tasks.update({ id: task.id, noteId: createdNote.id });
             }
           }
           setHasUnsavedChanges(false);
-          setViewMode('preview');
-          setSaveFeedback('تم إنشاء الملاحظة بنجاح');
+          setSaveFeedback('تم إنشاء الملاحظة بنجاح (⌘S)');
           setTimeout(() => setSaveFeedback(null), 2500);
           onSuccess();
-          onBack();
+          // Stay inside the editor so the user can continue typing!
         } else {
           alert(res.error || 'تعذر إنشاء الملاحظة');
         }
@@ -630,7 +825,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     } finally {
       setIsSaving(false);
     }
-  }, [title, editor, noteToEdit, projectId, noteType, isPinned, images, tasks, onSuccess, onBack]);
+  }, [title, editor, currentNote, projectId, noteType, isPinned, images, tasks, onSuccess]);
 
   // Keyboard shortcut: Cmd+S / Ctrl+S to save note
   useEffect(() => {
@@ -639,15 +834,22 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       if ((e.metaKey || e.ctrlKey) && isS) {
         e.preventDefault();
         e.stopPropagation();
-        if (!isSaving && (hasUnsavedChanges || !noteToEdit) && title.trim()) {
-          handleSaveNote();
+        if (isSaving) return;
+
+        if (title.trim()) {
+          if (hasUnsavedChanges || !currentNote) {
+            handleSaveNote();
+          } else {
+            setSaveFeedback('جميع التعديلات محفوظة بالفعل (⌘S)');
+            setTimeout(() => setSaveFeedback(null), 2000);
+          }
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [handleSaveNote, isSaving, hasUnsavedChanges, noteToEdit, title]);
+  }, [handleSaveNote, isSaving, hasUnsavedChanges, currentNote, title]);
 
   const completedTasksCount = tasks.filter((t) => t.status === 'done').length;
   const wordCount = editor?.getText().split(/\s+/).filter(Boolean).length || 0;
@@ -679,7 +881,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
   if (!editor) return null;
 
-  const isSaveDisabled = isSaving || (!hasUnsavedChanges && !!noteToEdit) || !title.trim();
+  const isSaveDisabled = isSaving || (!hasUnsavedChanges && !!currentNote) || !title.trim();
 
   return (
     <div className="h-full flex flex-col bg-background text-foreground animate-in fade-in-0 duration-200 select-none overflow-hidden">
@@ -782,11 +984,11 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             <button
               type="button"
               onClick={() => setViewMode('edit')}
-              disabled={!hasUnsavedChanges && !!noteToEdit && viewMode === 'preview'  ? false : viewMode === 'edit'}
+              disabled={!hasUnsavedChanges && !!currentNote && viewMode === 'preview'  ? false : viewMode === 'edit'}
               className={`h-7 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 transition-all duration-200 ${
                 viewMode === 'edit'
                   ? 'bg-primary text-primary-foreground shadow-sm'
-                  : !hasUnsavedChanges && !!noteToEdit
+                  : !hasUnsavedChanges && !!currentNote
                     ? 'text-muted-foreground hover:text-foreground hover:bg-secondary/80 cursor-pointer'
                     : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
               }`}
@@ -813,6 +1015,31 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
           <div className="w-px h-5 bg-border/60" />
 
+          {/* AI Extract Tasks Button */}
+          {currentNote && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsAiExtractOpen(true)}
+                className="h-8 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 bg-purple-600/90 hover:bg-purple-600 text-white transition-all shadow-sm border border-purple-500/30"
+                title="استخراج مهام من الملاحظة بالذكاء الاصطناعي"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>مهام ذكية</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAiSettingsOpen(true)}
+                className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+                title="إعدادات الذكاء الاصطناعي"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+
+          <div className="w-px h-5 bg-border/60" />
+
           {/* Insert Image Button */}
           <Button
             type="button"
@@ -836,17 +1063,17 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             disabled={isSaveDisabled}
             onClick={handleSaveNote}
             className={`h-8 px-4 text-xs font-semibold rounded-md gap-1.5 transition-all shadow-sm ${
-              !hasUnsavedChanges && !!noteToEdit
+              !hasUnsavedChanges && !!currentNote
                 ? 'bg-secondary text-muted-foreground opacity-70 cursor-default border border-border/60'
                 : 'bg-primary hover:bg-primary/90 text-primary-foreground'
             }`}
             title={
-              !hasUnsavedChanges && !!noteToEdit
+              !hasUnsavedChanges && !!currentNote
                 ? 'جميع التعديلات محفوظة (⌘S)'
                 : 'حفظ التعديلات (⌘S)'
             }
           >
-            {!hasUnsavedChanges && !!noteToEdit ? (
+            {!hasUnsavedChanges && !!currentNote ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-500" />
                 <span>تم الحفظ</span>
@@ -859,7 +1086,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             ) : (
               <>
                 <Save className="h-3.5 w-3.5" />
-                <span>{noteToEdit ? 'حفظ التعديلات (⌘S)' : 'حفظ الملاحظة (⌘S)'}</span>
+                <span>{currentNote ? 'حفظ التعديلات (⌘S)' : 'حفظ الملاحظة (⌘S)'}</span>
               </>
             )}
           </Button>
@@ -1109,7 +1336,43 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
               </div>
 
               {/* TipTap Editor Scrollable Canvas */}
-              <div className="flex-1 overflow-y-auto px-8 py-4">
+              <div className="flex-1 overflow-y-auto px-8 py-4 relative">
+                {editor && (
+                  <BubbleMenu
+                    editor={editor}
+                    updateDelay={100}
+                    shouldShow={(props: any) => {
+                      return props.from !== props.to && !props.editor?.state?.selection?.empty && viewMode === 'edit';
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-xl rounded-lg p-1.5 text-xs animate-in fade-in-0 zoom-in-95 duration-150">
+                      <button
+                        type="button"
+                        onClick={handleCreateTaskFromSelection}
+                        className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-all shadow-xs cursor-pointer active:scale-95 text-[11px]"
+                        title="إضافة مهمة مرتبطة بهذا النص المحدد"
+                      >
+                        <ListTodo className="h-3.5 w-3.5" />
+                        <span>+ مهمة لهذا السطر / الكلمة</span>
+                      </button>
+
+                      {editor.isActive('highlight') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            editor.chain().focus().unsetHighlight().run();
+                            setHasUnsavedChanges(true);
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer text-[11px] border border-border/60"
+                          title="إزالة التظليل الأصفر من النص المحدد"
+                        >
+                          <Highlighter className="h-3 w-3 text-amber-500" />
+                          <span>إزالة التظليل الأصفر</span>
+                        </button>
+                      )}
+                    </div>
+                  </BubbleMenu>
+                )}
                 <EditorContent editor={editor} className="w-full min-h-[500px]" />
               </div>
             </>
@@ -1191,18 +1454,45 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                 <ListTodo className="h-4 w-4 text-primary" />
                 <span className="text-xs font-bold text-foreground">مهام الملاحظة</span>
               </div>
-              <Badge variant="secondary" className="text-[10px] font-mono">
-                {completedTasksCount}/{tasks.length}
-              </Badge>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCleanOrphanedHighlights}
+                  className="p-1 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                  title="مسح التظليلات الصفراء للنصوص التي حُذفت مهامها"
+                >
+                  <Eraser className="h-3.5 w-3.5" />
+                </button>
+                <Badge variant="secondary" className="text-[10px] font-mono">
+                  {completedTasksCount}/{tasks.length}
+                </Badge>
+              </div>
             </div>
 
             {/* Add Task Input */}
             <form onSubmit={handleAddTask} className="p-3 border-b border-border/40 space-y-2 bg-secondary/10">
+              {linkedAnchor && (
+                <div className="flex items-center justify-between gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-500 px-2 py-1 rounded text-[11px] font-mono animate-in fade-in-0 duration-150">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <Pin className="h-3 w-3 shrink-0" />
+                    <span className="truncate">مرتبط: "{linkedAnchor}"</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearLinkedAnchor}
+                    className="hover:text-amber-400 p-0.5 rounded transition-colors cursor-pointer"
+                    title="إلغاء الربط بالنص"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
               <div>
                 <Input
+                  ref={newTaskInputRef}
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="اكتب مهمة جديدة مرتبطة..."
+                  placeholder={linkedAnchor ? 'اكتب عنوان المهمة لهذا السطر...' : 'اكتب مهمة جديدة مرتبطة...'}
                   className="h-7 text-xs bg-background"
                 />
               </div>
@@ -1226,12 +1516,16 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                   <CheckSquare className="h-8 w-8 mx-auto opacity-25 text-primary" />
                   <p className="font-semibold">لا توجد مهام لهذه الملاحظة</p>
                   <p className="text-[10px] text-muted-foreground/70">
-                    أضف مهاماً لتنفيذ التوصيات المكتوبة في هذه الملاحظة.
+                    أضف مهاماً أو ظلل أي سطر في الملاحظة لربطه بمهمة.
                   </p>
                 </div>
               ) : (
                 tasks.map((task) => {
                   const isDone = task.status === 'done';
+                  const quoteMatch =
+                    task.description && task.description.startsWith('quote:')
+                      ? task.description.replace(/^quote:\s*/, '')
+                      : null;
                   return (
                     <div
                       key={task.id}
@@ -1257,6 +1551,17 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                           >
                             {task.title}
                           </p>
+                          {quoteMatch && (
+                            <button
+                              type="button"
+                              onClick={() => handleJumpToAnchor(quoteMatch)}
+                              className="mt-1 flex items-center gap-1 text-[10px] text-amber-500 hover:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/20 transition-all font-mono max-w-full truncate text-right cursor-pointer group-hover:border-amber-500/40"
+                              title="انقر للقفز إلى موضع هذا النص في الملاحظة"
+                            >
+                              <CornerDownLeft className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">"{quoteMatch}"</span>
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -1314,6 +1619,27 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         onClose={() => setActiveLightboxImg(null)}
         imageUrl={activeLightboxImg?.url || null}
         imageTitle={activeLightboxImg?.title}
+      />
+
+      {/* AI: Extract Tasks Modal */}
+      {currentNote && (
+        <AiExtractTasksModal
+          isOpen={isAiExtractOpen}
+          onClose={() => setIsAiExtractOpen(false)}
+          noteContent={editor ? editor.getHTML() : ''}
+          noteId={currentNote.id}
+          projectId={currentNote.projectId}
+          onTasksSaved={() => {
+            loadNoteTasks(currentNote.id);
+          }}
+          onOpenSettings={() => setIsAiSettingsOpen(true)}
+        />
+      )}
+
+      {/* AI: Settings Modal */}
+      <AiSettingsModal
+        isOpen={isAiSettingsOpen}
+        onClose={() => setIsAiSettingsOpen(false)}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Server, Plus, Search, Trash2, FolderOpen, ExternalLink } from 'lucide-react';
+import { Server, Plus, Search, Trash2, ExternalLink } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -23,78 +23,90 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
     setIsLoading(true);
     try {
       const [servRes, projRes] = await Promise.all([window.api.services.getAll(), window.api.projects.getAll()]);
-      if (servRes.success && servRes.data) setServicesList(servRes.data);
-      if (projRes.success && projRes.data) setProjectsMap(new Map<number, string>(projRes.data.map((p: any) => [p.id, p.name] as [number, string])));
-    } catch (err) { console.error(err); } finally { setIsLoading(false); }
-  };
-
-  useEffect(() => { fetchServicesData(); }, []);
-
-  const handleDeleteService = async (id: number) => {
-    try { await window.api.services.delete(id); fetchServicesData(); } catch (err) { console.error(err); }
-  };
-
-  const filteredServices = servicesList.filter((s) =>
-    s.serviceName.toLowerCase().includes(searchQuery.toLowerCase()) || (s.provider && s.provider.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
-
-  let monthlyTotal = 0, yearlyTotal = 0;
-  for (const s of servicesList) {
-    if (s.status === 'active') {
-      if (s.billingCycle === 'monthly') { monthlyTotal += s.cost; yearlyTotal += s.cost * 12; }
-      else if (s.billingCycle === 'yearly') { yearlyTotal += s.cost; monthlyTotal += s.cost / 12; }
+      if (servRes.success) setServicesList(servRes.data || []);
+      if (projRes.success && projRes.data) {
+        const pMap = new Map<number, string>();
+        projRes.data.forEach((p: any) => pMap.set(p.id, p.name));
+        setProjectsMap(pMap);
+      }
+    } catch (err) {
+      console.error('Failed to load services:', err);
+    } finally {
+      setIsLoading(false);
     }
-  }
+  };
+
+  useEffect(() => {
+    fetchServicesData();
+  }, []);
+
+  const handleDelete = async (id: number) => {
+    if (!confirm('هل أنت متأكد من رغبتك في حذف هذه الخدمة؟')) return;
+    try {
+      await window.api.services.delete(id);
+      fetchServicesData();
+    } catch (err) {
+      console.error('Failed to delete service:', err);
+    }
+  };
+
+  const filteredServices = servicesList.filter((s) => {
+    const query = searchQuery.toLowerCase();
+    const serviceName = (s.serviceName || '').toLowerCase();
+    const provider = (s.provider || '').toLowerCase();
+    const projectName = (projectsMap.get(s.projectId) || '').toLowerCase();
+    return serviceName.includes(query) || provider.includes(query) || projectName.includes(query);
+  });
 
   return (
-    <div className="p-6 space-y-5 w-full">
+    <div className="p-6 space-y-6 animate-in fade-in-0 duration-200">
       <div className="flex items-center justify-between">
-        <h1 className="text-base font-bold text-foreground">الخدمات والتكاليف</h1>
-        <Button onClick={onOpenNewServiceModal} size="sm" className="h-7 px-3 text-[11px] gap-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-md">
-          <Plus className="h-3 w-3" />
-          إضافة خدمة
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">الخدمات المشتركة</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            إدارة كافة الاشتراكات، السيرفرات، وقواعد البيانات وحسابات الطرف الثالث
+          </p>
+        </div>
+        <Button onClick={onOpenNewServiceModal} className="gap-2 text-xs">
+          <Plus className="h-4 w-4" />
+          <span>إضافة خدمة</span>
         </Button>
       </div>
 
-      {/* Expense Summary Cards */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="bg-card border border-border/60 rounded-lg p-3">
-          <p className="text-[11px] text-muted-foreground mb-1">التكلفة الشهرية</p>
-          <p className="text-lg font-bold text-emerald-500">{formatCurrency(monthlyTotal)}</p>
-        </div>
-        <div className="bg-card border border-border/60 rounded-lg p-3">
-          <p className="text-[11px] text-muted-foreground mb-1">التكلفة السنوية</p>
-          <p className="text-lg font-bold text-purple-500">{formatCurrency(yearlyTotal)}</p>
-        </div>
-        <div className="bg-card border border-border/60 rounded-lg p-3">
-          <p className="text-[11px] text-muted-foreground mb-1">عدد الخدمات النشطة</p>
-          <p className="text-lg font-bold text-primary">{servicesList.filter(s => s.status === 'active').length}</p>
-        </div>
+      <div className="relative max-w-sm">
+        <Search className="absolute right-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="بحث عن خدمة، مزود، أو مشروع..."
+          className="pr-8 text-xs bg-background"
+        />
       </div>
 
-      {/* Search */}
-      <div className="relative w-64">
-        <Search className="h-3.5 w-3.5 absolute right-2.5 top-[7px] text-muted-foreground" />
-        <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="بحث..." className="pr-8 h-7 text-[11px]" />
-      </div>
-
-      {/* Table */}
-      {filteredServices.length === 0 ? (
-        <EmptyState icon={Server} title="لا توجد خدمات" description="سجل الخوادم والاشتراكات." actionLabel="إضافة خدمة" onAction={onOpenNewServiceModal} />
-      ) : (
-        <Card>
-          <CardContent className="p-0">
-            <table className="w-full text-right text-xs">
+      <Card>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-8 text-center text-xs text-muted-foreground">جاري التحميل...</div>
+          ) : filteredServices.length === 0 ? (
+            <EmptyState
+              icon={Server}
+              title="لا توجد خدمات مضافة"
+              description="أضف استضافتك، خدمات التحليلات، أو بوابات الدفع لمتابعة تكاليفها وتواريخ تجديدها"
+              actionLabel="إضافة خدمة جديدة"
+              onAction={onOpenNewServiceModal}
+            />
+          ) : (
+            <table className="w-full text-start text-xs">
               <thead>
                 <tr className="text-muted-foreground border-b border-border/40">
-                  <th className="py-2.5 px-4 font-medium text-[11px]">الخدمة</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">المشروع</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">المزود</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">الحساب</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">التكلفة</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">التجديد</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">المجلد/الرابط</th>
-                  <th className="py-2.5 px-4 font-medium text-[11px]">الحالة</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">الخدمة</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">المشروع</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">المزود</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">الحساب</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">التكلفة</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">التجديد</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">لوحة التحكم</th>
+                  <th className="py-2.5 px-4 font-medium text-[11px] text-start">الحالة</th>
                   <th className="py-2.5 px-4 font-medium text-[11px] w-10"></th>
                 </tr>
               </thead>
@@ -114,31 +126,18 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                       </td>
                       <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{formatDate(s.renewalDate)}</td>
                       <td className="py-2.5 px-4">
-                        <div className="flex items-center gap-1">
-                          {s.localFolderPath && (
-                            <button
-                              onClick={() => window.api.system.openFolder(s.localFolderPath!)}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-secondary hover:bg-primary/10 hover:text-primary text-[10px] border border-border/40 transition-colors"
-                              title={s.localFolderPath}
-                            >
-                              <FolderOpen className="h-3 w-3" />
-                              <span>مجلد</span>
-                            </button>
-                          )}
-                          {s.dashboardUrl && (
-                            <button
-                              onClick={() => window.api.system.openExternal(s.dashboardUrl!)}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-secondary hover:bg-primary/10 hover:text-primary text-[10px] border border-border/40 transition-colors"
-                              title={s.dashboardUrl}
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                              <span>لوحة</span>
-                            </button>
-                          )}
-                          {!s.localFolderPath && !s.dashboardUrl && (
-                            <span className="text-muted-foreground text-[10px]">—</span>
-                          )}
-                        </div>
+                        {s.dashboardUrl ? (
+                          <button
+                            onClick={() => window.api.system.openExternal(s.dashboardUrl!)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-secondary hover:bg-primary/10 hover:text-primary text-[10px] border border-border/40 transition-colors font-medium cursor-pointer"
+                            title={s.dashboardUrl}
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>لوحة التحكم</span>
+                          </button>
+                        ) : (
+                          <span className="text-muted-foreground text-[10px]">—</span>
+                        )}
                       </td>
                       <td className="py-2.5 px-4">
                         <span className="inline-flex items-center gap-1.5 text-[10px]">
@@ -147,7 +146,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
-                        <Button variant="ghost" size="icon" onClick={() => handleDeleteService(s.id)}
+                        <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)}
                           className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
                           <Trash2 className="h-3 w-3" />
                         </Button>
@@ -157,9 +156,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                 })}
               </tbody>
             </table>
-          </CardContent>
-        </Card>
-      )}
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 };

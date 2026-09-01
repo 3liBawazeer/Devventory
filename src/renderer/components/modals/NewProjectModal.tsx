@@ -14,6 +14,7 @@ import { Input } from '../ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/select';
 import { FolderOpen } from 'lucide-react';
 import { CreateProjectInput, Project } from '@shared/types/project.types';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface NewProjectModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   onSuccess,
   projectToEdit,
 }) => {
+  const { isRTL, t } = useLanguage();
   const {
     register,
     handleSubmit,
@@ -108,7 +110,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           onSuccess();
           onClose();
         } else {
-          alert(res.error || 'تعذر تعديل المشروع');
+          alert(res.error || (isRTL ? 'تعذر تعديل المشروع' : 'Failed to update project'));
         }
       } else {
         const res = await window.api.projects.create(values);
@@ -117,12 +119,12 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           onSuccess();
           onClose();
         } else {
-          alert(res.error || 'تعذر إنشاء المشروع');
+          alert(res.error || (isRTL ? 'تعذر إنشاء المشروع' : 'Failed to create project'));
         }
       }
     } catch (err: any) {
       console.error(err);
-      alert('حدث خطأ غير متوقع أثناء حفظ المشروع');
+      alert(isRTL ? 'حدث خطأ غير متوقع أثناء حفظ المشروع' : 'An unexpected error occurred while saving');
     }
   };
 
@@ -131,35 +133,43 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle className="text-base font-bold">
-            {projectToEdit ? 'تعديل بيانات المشروع' : 'إضافة مشروع جديد'}
+            {projectToEdit
+              ? (isRTL ? 'تعديل بيانات المشروع' : 'Edit Project Details')
+              : (isRTL ? 'إضافة مشروع جديد' : 'New Project')}
           </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5 text-xs">
           <div>
-            <label className="block font-semibold mb-1">اسم المشروع *</label>
-            <Input {...register('name')} placeholder="مثال: متجر سندباد الإلكتروني" />
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'اسم المشروع *' : 'Project Name *'}
+            </label>
+            <Input {...register('name')} placeholder={isRTL ? 'مثال: متجر سندباد الإلكتروني' : 'e.g. Next.js SaaS Platform'} />
             {errors.name && <p className="text-rose-400 mt-1">{errors.name.message as string}</p>}
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">الوصف المختصر</label>
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'الوصف المختصر' : 'Short Description'}
+            </label>
             <textarea
               {...register('description')}
               rows={2}
-              placeholder="وصف هدف المشروع والوظائف الأساسية..."
+              placeholder={isRTL ? 'وصف هدف المشروع والوظائف الأساسية...' : 'Brief overview of project goals...'}
               className="w-full rounded-md border border-input bg-background/50 p-2 text-xs outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
           {/* Folder Path with Native Picker Button */}
           <div>
-            <label className="block font-semibold mb-1">مجلد المشروع المحلي (Local Folder)</label>
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'مجلد المشروع الرئيسي (Root Folder)' : 'Project Root Folder'}
+            </label>
             <div className="flex items-center gap-2">
               <Input
                 {...register('folderPath')}
-                placeholder="/Users/.../my-project أو C:\Projects\..."
-                className="font-mono text-[11px] ltr text-left"
+                placeholder={isRTL ? '/Users/.../my-project أو C:\\Projects\\...' : '/Users/.../my-project or C:\\Projects\\...'}
+                className="font-mono text-[11px] text-start"
               />
               <Button
                 type="button"
@@ -169,17 +179,19 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 className="h-8 gap-1.5 shrink-0 text-xs"
               >
                 <FolderOpen className="h-3.5 w-3.5 text-primary" />
-                <span>استعراض...</span>
+                <span>{isRTL ? 'استعراض...' : 'Browse...'}</span>
               </Button>
             </div>
             <p className="text-[10px] text-muted-foreground mt-1">
-              ربط المشروع بمجلد يتيح لك فتحه مباشرة في مدير الملفات ومحرر الأكواد (VS Code / Cursor / Terminal).
+              {isRTL
+                ? 'ربط المشروع بمجلد يتيح لك فتحه مباشرة في مدير الملفات ومحرر الأكواد (VS Code / Cursor / Terminal).'
+                : 'Linking a folder allows launching it directly in VS Code, Cursor, Terminal, or Finder.'}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block font-semibold mb-1">الحالة</label>
+              <label className="block font-semibold mb-1">{t.common.status}</label>
               <Select
                 defaultValue={projectToEdit?.status || 'active'}
                 onValueChange={(val: any) => setValue('status', val)}
@@ -188,16 +200,16 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">نشط (Active)</SelectItem>
-                  <SelectItem value="paused">متوقف (Paused)</SelectItem>
-                  <SelectItem value="completed">مكتمل (Completed)</SelectItem>
-                  <SelectItem value="archived">مؤرشف (Archived)</SelectItem>
+                  <SelectItem value="active">{t.common.active}</SelectItem>
+                  <SelectItem value="paused">{t.common.paused}</SelectItem>
+                  <SelectItem value="completed">{t.common.completed}</SelectItem>
+                  <SelectItem value="archived">{t.common.archived}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">الأولوية</label>
+              <label className="block font-semibold mb-1">{t.common.priority}</label>
               <Select
                 defaultValue={projectToEdit?.priority || 'medium'}
                 onValueChange={(val: any) => setValue('priority', val)}
@@ -206,10 +218,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="low">منخفضة (Low)</SelectItem>
-                  <SelectItem value="medium">متوسطة (Medium)</SelectItem>
-                  <SelectItem value="high">عالية (High)</SelectItem>
-                  <SelectItem value="critical">حرجة (Critical)</SelectItem>
+                  <SelectItem value="low">{t.tasks.priorities.low}</SelectItem>
+                  <SelectItem value="medium">{t.tasks.priorities.medium}</SelectItem>
+                  <SelectItem value="high">{t.tasks.priorities.high}</SelectItem>
+                  <SelectItem value="critical">{t.tasks.priorities.urgent}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -217,32 +229,40 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block font-semibold mb-1">مستودع Frontend (URL)</label>
+              <label className="block font-semibold mb-1">
+                {isRTL ? 'مستودع Frontend (URL)' : 'Frontend Repo URL'}
+              </label>
               <Input {...register('repoFrontend')} placeholder="https://github.com/..." />
             </div>
             <div>
-              <label className="block font-semibold mb-1">مستودع Backend (URL)</label>
+              <label className="block font-semibold mb-1">
+                {isRTL ? 'مستودع Backend (URL)' : 'Backend Repo URL'}
+              </label>
               <Input {...register('repoBackend')} placeholder="https://github.com/..." />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block font-semibold mb-1">رابط الموقع الحي (Live Production)</label>
+              <label className="block font-semibold mb-1">
+                {isRTL ? 'رابط الموقع الحي (Production)' : 'Production Live URL'}
+              </label>
               <Input {...register('liveUrl')} placeholder="https://app.com" />
             </div>
             <div>
-              <label className="block font-semibold mb-1">رابط بيئة التجربة (Staging)</label>
+              <label className="block font-semibold mb-1">
+                {isRTL ? 'رابط بيئة التجربة (Staging)' : 'Staging URL'}
+              </label>
               <Input {...register('stagingUrl')} placeholder="https://staging.app.com" />
             </div>
           </div>
 
           <DialogFooter className="pt-4 border-t border-border/60">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
-              إلغاء
+              {t.common.cancel}
             </Button>
             <Button type="submit" size="sm" disabled={isSubmitting} className="bg-primary">
-              {projectToEdit ? 'حفظ التعديلات' : 'حفظ المشروع'}
+              {projectToEdit ? t.common.saveChanges : t.common.save}
             </Button>
           </DialogFooter>
         </form>

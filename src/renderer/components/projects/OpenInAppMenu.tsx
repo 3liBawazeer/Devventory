@@ -5,9 +5,10 @@ import {
   Terminal,
   Code2,
   ChevronDown,
-  ExternalLink,
   Laptop,
   Check,
+  Sparkles,
+  MoreHorizontal,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import {
@@ -18,6 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '../ui/dropdown-menu';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface OpenInAppMenuProps {
   folderPath?: string | null;
@@ -32,6 +34,7 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
   className,
   variant = 'full',
 }) => {
+  const { isRTL } = useLanguage();
   const [lastAction, setLastAction] = useState<string | null>(null);
 
   const handleOpenFolder = async (e: React.MouseEvent) => {
@@ -55,7 +58,7 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
     setLastAction(appName);
     setTimeout(() => setLastAction(null), 2000);
     const res = await window.api.system.openInApp({ folderPath, appName });
-    if (res && !res.success && res.error) {
+    if (res && !res.success && res.error && !res.canceled) {
       alert(res.error);
     }
   };
@@ -68,6 +71,7 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
         size="sm"
         onClick={onLinkFolder}
         className="h-7 gap-1.5 text-[11px] border-dashed border-border hover:border-primary text-muted-foreground hover:text-primary"
+        dir={isRTL ? 'rtl' : 'ltr'}
       >
         <Folder className="h-3 w-3" />
         <span>ربط مجلد محلي</span>
@@ -77,7 +81,7 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
 
   if (variant === 'compact') {
     return (
-      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()} dir={isRTL ? 'rtl' : 'ltr'}>
         <Button
           variant="ghost"
           size="sm"
@@ -89,7 +93,7 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
           <span className="hidden sm:inline">فتح المجلد</span>
         </Button>
 
-        <DropdownMenu>
+        <DropdownMenu dir={isRTL ? 'rtl' : 'ltr'}>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
@@ -100,32 +104,63 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
               <ChevronDown className="h-3 w-3" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 text-right">
+          <DropdownMenuContent align={isRTL ? 'start' : 'end'} className={`w-56 text-start ${isRTL ? '[direction:rtl]' : '[direction:ltr]'}`}>
             <DropdownMenuLabel>فتح المجلد في...</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={(e) => handleOpenFolder(e)}>
-              <FolderOpen className="h-3.5 w-3.5 text-primary" />
-              <span>مدير الملفات (Finder)</span>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('antigravity', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 text-purple-400 shrink-0" />
+                <span>Antigravity IDE</span>
+              </div>
+              {lastAction === 'antigravity' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={(e) => handleOpenApp('vscode', e)}>
-              <Code2 className="h-3.5 w-3.5 text-sky-500" />
-              <span>VS Code</span>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('vscode', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <Code2 className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                <span>VS Code</span>
+              </div>
+              {lastAction === 'vscode' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={(e) => handleOpenApp('cursor', e)}>
-              <Laptop className="h-3.5 w-3.5 text-indigo-500" />
-              <span>Cursor IDE</span>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('cursor', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <Laptop className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                <span>Cursor IDE</span>
+              </div>
+              {lastAction === 'cursor' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={(e) => handleOpenApp('terminal', e)}>
-              <Terminal className="h-3.5 w-3.5 text-emerald-500" />
-              <span>الطرفية (Terminal)</span>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('terminal', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <Terminal className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                <span>موجّه الأوامر (Terminal)</span>
+              </div>
+              {lastAction === 'terminal' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={(e) => handleOpenApp('zed', e)}>
-              <Code2 className="h-3.5 w-3.5 text-amber-500" />
-              <span>Zed Editor</span>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('zed', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <Code2 className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                <span>Zed Editor</span>
+              </div>
+              {lastAction === 'zed' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={(e) => handleOpenApp('webstorm', e)}>
-              <Code2 className="h-3.5 w-3.5 text-rose-500" />
-              <span>WebStorm</span>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('webstorm', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <Code2 className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+                <span>WebStorm</span>
+              </div>
+              {lastAction === 'webstorm' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={(e) => handleOpenFolder(e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="h-3.5 w-3.5 text-primary shrink-0" />
+                <span>مدير الملفات (Finder)</span>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={(e) => handleOpenApp('other', e)} className="justify-between">
+              <div className="flex items-center gap-2">
+                <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <span>أخرى (تطبيق آخر...)</span>
+              </div>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -134,7 +169,11 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
   }
 
   return (
-    <div className={`flex items-center gap-1.5 ${className || ''}`} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={`flex items-center gap-1.5 ${className || ''}`}
+      onClick={(e) => e.stopPropagation()}
+      dir={isRTL ? 'rtl' : 'ltr'}
+    >
       {/* Primary Action: Open in File Manager */}
       <Button
         variant="outline"
@@ -148,59 +187,74 @@ export const OpenInAppMenu: React.FC<OpenInAppMenuProps> = ({
       </Button>
 
       {/* Secondary Dropdown: Open in Editors / Terminal */}
-      <DropdownMenu>
+      <DropdownMenu dir={isRTL ? 'rtl' : 'ltr'}>
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
             size="sm"
-            className="h-7 px-2 text-[11px] gap-1 border-border/60 hover:bg-secondary text-muted-foreground hover:text-foreground"
+            className="h-7 px-2 text-[11px] gap-1.5 border-border/60 hover:bg-secondary text-muted-foreground hover:text-foreground"
           >
             <span>فتح في التطبيقات</span>
             <ChevronDown className="h-3 w-3 opacity-60" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52 text-right">
+        <DropdownMenuContent align={isRTL ? 'start' : 'end'} className={`w-56 text-start ${isRTL ? '[direction:rtl]' : '[direction:ltr]'}`}>
           <DropdownMenuLabel>محررات الأكواد والتطبيقات</DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={(e) => handleOpenApp('antigravity', e)} className="justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-3.5 w-3.5 text-purple-400 shrink-0" />
+              <span>Antigravity IDE</span>
+            </div>
+            {lastAction === 'antigravity' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={(e) => handleOpenApp('vscode', e)} className="justify-between">
             <div className="flex items-center gap-2">
-              <Code2 className="h-3.5 w-3.5 text-sky-500" />
+              <Code2 className="h-3.5 w-3.5 text-sky-500 shrink-0" />
               <span>Visual Studio Code</span>
             </div>
-            {lastAction === 'vscode' && <Check className="h-3 w-3 text-emerald-500" />}
+            {lastAction === 'vscode' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={(e) => handleOpenApp('cursor', e)} className="justify-between">
             <div className="flex items-center gap-2">
-              <Laptop className="h-3.5 w-3.5 text-indigo-500" />
+              <Laptop className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
               <span>Cursor IDE</span>
             </div>
-            {lastAction === 'cursor' && <Check className="h-3 w-3 text-emerald-500" />}
+            {lastAction === 'cursor' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={(e) => handleOpenApp('terminal', e)} className="justify-between">
             <div className="flex items-center gap-2">
-              <Terminal className="h-3.5 w-3.5 text-emerald-500" />
+              <Terminal className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
               <span>موجّه الأوامر (Terminal)</span>
             </div>
-            {lastAction === 'terminal' && <Check className="h-3 w-3 text-emerald-500" />}
+            {lastAction === 'terminal' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={(e) => handleOpenApp('zed', e)} className="justify-between">
             <div className="flex items-center gap-2">
-              <Code2 className="h-3.5 w-3.5 text-amber-500" />
+              <Code2 className="h-3.5 w-3.5 text-amber-500 shrink-0" />
               <span>Zed Editor</span>
             </div>
-            {lastAction === 'zed' && <Check className="h-3 w-3 text-emerald-500" />}
+            {lastAction === 'zed' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={(e) => handleOpenApp('webstorm', e)} className="justify-between">
             <div className="flex items-center gap-2">
-              <Code2 className="h-3.5 w-3.5 text-rose-500" />
+              <Code2 className="h-3.5 w-3.5 text-rose-500 shrink-0" />
               <span>WebStorm IDE</span>
             </div>
-            {lastAction === 'webstorm' && <Check className="h-3 w-3 text-emerald-500" />}
+            {lastAction === 'webstorm' && <Check className="h-3 w-3 text-emerald-500 shrink-0" />}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={handleOpenFolder}>
-            <FolderOpen className="h-3.5 w-3.5 text-primary" />
-            <span>مدير الملفات (Finder)</span>
+          <DropdownMenuItem onClick={handleOpenFolder} className="justify-between">
+            <div className="flex items-center gap-2">
+              <FolderOpen className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>مدير الملفات (Finder)</span>
+            </div>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={(e) => handleOpenApp('other', e)} className="justify-between">
+            <div className="flex items-center gap-2">
+              <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <span>أخرى (تطبيق آخر...)</span>
+            </div>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

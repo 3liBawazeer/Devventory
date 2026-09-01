@@ -12,13 +12,18 @@ import {
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/select';
-import { FolderOpen } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { ServiceItem } from '@shared/types/service.types';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
+
+import { z } from 'zod';
 
 interface NewServiceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
   defaultProjectId?: number;
+  serviceToEdit?: ServiceItem | null;
 }
 
 export const NewServiceModal: React.FC<NewServiceModalProps> = ({
@@ -26,8 +31,11 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
   onClose,
   onSuccess,
   defaultProjectId,
+  serviceToEdit,
 }) => {
+  const { isRTL, t } = useLanguage();
   const [projectsList, setProjectsList] = useState<any[]>([]);
+  const [appsList, setAppsList] = useState<any[]>([]);
 
   const {
     register,
@@ -36,55 +44,120 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
     watch,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<z.infer<typeof createServiceSchema>>({
     resolver: zodResolver(createServiceSchema),
     defaultValues: {
       projectId: defaultProjectId || undefined,
+      appId: null,
+      appIds: [],
       serviceName: '',
       provider: '',
       emailAccount: '',
       planName: '',
       cost: 0,
       currency: 'USD',
-      billingCycle: 'monthly' as const,
+      billingCycle: 'monthly',
       renewalDate: '',
       dashboardUrl: '',
       localFolderPath: '',
       notes: '',
-      status: 'active' as const,
+      status: 'active',
     },
   });
 
   const selectedProjectId = watch('projectId');
 
   useEffect(() => {
+    if (selectedProjectId) {
+      window.api.apps.getAll(selectedProjectId).then((res) => {
+        if (res.success && res.data) {
+          setAppsList(res.data);
+        } else {
+          setAppsList([]);
+        }
+      });
+    } else {
+      setAppsList([]);
+    }
+  }, [selectedProjectId]);
+
+  useEffect(() => {
     if (isOpen) {
       window.api.projects.getAll().then((res) => {
         if (res.success && res.data) {
           setProjectsList(res.data);
-          if (defaultProjectId) {
-            setValue('projectId', defaultProjectId);
-          } else if (res.data.length > 0 && !selectedProjectId) {
-            setValue('projectId', res.data[0].id);
-          }
         }
       });
+
+      if (serviceToEdit) {
+        setValue('projectId', serviceToEdit.projectId);
+        const initialAppIds = serviceToEdit.appIds || (serviceToEdit.appId ? [serviceToEdit.appId] : []);
+        setValue('appIds', initialAppIds);
+        setValue('appId', initialAppIds[0] || null);
+        setValue('serviceName', serviceToEdit.serviceName);
+        setValue('provider', serviceToEdit.provider || '');
+        setValue('emailAccount', serviceToEdit.emailAccount || '');
+        setValue('planName', serviceToEdit.planName || '');
+        setValue('cost', serviceToEdit.cost);
+        setValue('currency', serviceToEdit.currency || 'USD');
+        setValue('billingCycle', serviceToEdit.billingCycle);
+        setValue('renewalDate', serviceToEdit.renewalDate ? serviceToEdit.renewalDate.split('T')[0] : '');
+        setValue('dashboardUrl', serviceToEdit.dashboardUrl || '');
+        setValue('localFolderPath', serviceToEdit.localFolderPath || '');
+        setValue('notes', serviceToEdit.notes || '');
+        setValue('status', serviceToEdit.status);
+      } else {
+        reset({
+          projectId: defaultProjectId || undefined,
+          appId: null,
+          appIds: [],
+          serviceName: '',
+          provider: '',
+          emailAccount: '',
+          planName: '',
+          cost: 0,
+          currency: 'USD',
+          billingCycle: 'monthly',
+          renewalDate: '',
+          dashboardUrl: '',
+          localFolderPath: '',
+          notes: '',
+          status: 'active',
+        });
+        if (defaultProjectId) {
+          setValue('projectId', defaultProjectId);
+        }
+      }
     }
-  }, [isOpen, defaultProjectId]);
+  }, [isOpen, defaultProjectId, serviceToEdit]);
 
   const onSubmit = async (values: any) => {
     try {
-      const res = await window.api.services.create(values);
-      if (res.success) {
-        reset();
-        onSuccess();
-        onClose();
+      if (serviceToEdit) {
+        const res = await window.api.services.update({
+          id: serviceToEdit.id,
+          ...values,
+        });
+        if (res.success) {
+          reset();
+          onSuccess();
+          onClose();
+        } else {
+          alert(res.error || (isRTL ? 'تعذر تحديث الخدمة' : 'Failed to update service'));
+        }
       } else {
-        alert(res.error || 'تعذر إضافة الخدمة');
+        const res = await window.api.services.create(values);
+        if (res.success) {
+          reset();
+          onSuccess();
+          onClose();
+        } else {
+          alert(res.error || (isRTL ? 'تعذر إضافة الخدمة' : 'Failed to add service'));
+        }
       }
     } catch (err: any) {
       console.error(err);
-      alert('حدث خطأ أثناء إضافة الخدمة');
+      alert(isRTL ? 'حدث خطأ أثناء حفظ الخدمة' : 'Error saving service');
     }
   };
 
@@ -92,19 +165,23 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base font-bold text-purple-400">إضافة خدمة / اشتراك جديد</DialogTitle>
+          <DialogTitle className="text-base font-bold text-purple-400">
+            {serviceToEdit ? t.services.editService : t.services.addServiceToProject}
+          </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold mb-1">المشروع *</label>
+            <label className="block font-semibold mb-1">
+              {isRTL ? 'المشروع التابع له *' : 'Assigned Project *'}
+            </label>
             <Select
               key={`service-proj-select-${selectedProjectId}`}
               value={selectedProjectId ? String(selectedProjectId) : undefined}
               onValueChange={(val) => setValue('projectId', Number(val))}
             >
               <SelectTrigger>
-                <SelectValue placeholder="اختر المشروع..." />
+                <SelectValue placeholder={isRTL ? 'اختر المشروع...' : 'Select project...'} />
               </SelectTrigger>
               <SelectContent>
                 {projectsList.map((p) => (
@@ -117,49 +194,114 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
             {errors.projectId && <p className="text-rose-400 mt-1">{errors.projectId.message as string}</p>}
           </div>
 
+          {/* Associated Apps (Multiple selection supported) */}
+          {appsList.length > 0 && (
+            <div className="space-y-1.5 p-3 rounded-lg bg-secondary/30 border border-border/50">
+              <div className="flex items-center justify-between">
+                <label className="block font-semibold text-foreground text-xs">
+                  {t.services.fields.linkedApp}
+                </label>
+                <span className="text-[10px] text-muted-foreground font-medium">
+                  {(watch('appIds') || []).length === 0
+                    ? (isRTL ? 'خدمة عامة لكامل المشروع' : 'General project service')
+                    : isRTL
+                    ? `${(watch('appIds') || []).length} تطبيق مرتبط`
+                    : `${(watch('appIds') || []).length} linked apps`}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                {isRTL
+                  ? 'يمكنك ربط الخدمة بأكثر من تطبيق في نفس الوقت (مثل قاعدة بيانات مشتركة بين الويب والباك إند).'
+                  : 'You can link this service to multiple apps simultaneously (e.g. shared database).'}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {appsList.map((app) => {
+                  const currentAppIds = watch('appIds') || [];
+                  const isSelected = currentAppIds.includes(app.id);
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => {
+                        let newIds: number[];
+                        if (isSelected) {
+                          newIds = currentAppIds.filter((id: number) => id !== app.id);
+                        } else {
+                          newIds = [...currentAppIds, app.id];
+                        }
+                        setValue('appIds', newIds);
+                        setValue('appId', newIds.length > 0 ? newIds[0] : null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-purple-600/15 border-purple-500/60 text-purple-300 shadow-sm'
+                          : 'bg-secondary/50 border-border/60 text-muted-foreground hover:text-foreground hover:bg-secondary'
+                      }`}
+                    >
+                      <div
+                        className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[10px] transition-colors ${
+                          isSelected
+                            ? 'bg-purple-600 border-purple-600 text-white'
+                            : 'border-muted-foreground/40 bg-transparent'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                      </div>
+                      <span>{app.name}</span>
+                      <span className="text-[10px] opacity-60">({app.appType})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold mb-1">اسم الخدمة *</label>
-              <Input {...register('serviceName')} placeholder="مثال: Vercel Pro Hosting" />
+              <label className="block font-semibold mb-1">{t.services.fields.serviceName}</label>
+              <Input {...register('serviceName')} placeholder={t.services.fields.serviceNamePlaceholder} />
               {errors.serviceName && <p className="text-rose-400 mt-1">{errors.serviceName.message as string}</p>}
             </div>
             <div>
-              <label className="block font-semibold mb-1">المزود (Provider)</label>
-              <Input {...register('provider')} placeholder="مثال: Vercel, Hetzner, AWS" />
+              <label className="block font-semibold mb-1">{t.services.fields.provider}</label>
+              <Input {...register('provider')} placeholder={t.services.fields.providerPlaceholder} />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold mb-1">البريد الإلكتروني المستخدم</label>
-              <Input {...register('emailAccount')} placeholder="dev@company.com (بدون كلمات سر)" />
+              <label className="block font-semibold mb-1">{t.services.fields.emailAccount}</label>
+              <Input {...register('emailAccount')} placeholder={t.services.fields.emailAccountPlaceholder} />
             </div>
             <div>
-              <label className="block font-semibold mb-1">اسم الخطة (Plan Name)</label>
-              <Input {...register('planName')} placeholder="Pro Team Plan" />
+              <label className="block font-semibold mb-1">{t.services.fields.planName}</label>
+              <Input {...register('planName')} placeholder={t.services.fields.planNamePlaceholder} />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <label className="block font-semibold mb-1">التكلفة (Cost) *</label>
+              <label className="block font-semibold mb-1">{t.services.fields.cost}</label>
               <Input type="number" step="0.01" {...register('cost', { valueAsNumber: true })} placeholder="20.00" />
             </div>
             <div>
-              <label className="block font-semibold mb-1">العملة</label>
+              <label className="block font-semibold mb-1">{t.services.fields.currency}</label>
               <Input {...register('currency')} defaultValue="USD" />
             </div>
             <div>
-              <label className="block font-semibold mb-1">دورة الفوترة</label>
-              <Select defaultValue="monthly" onValueChange={(val: any) => setValue('billingCycle', val)}>
+              <label className="block font-semibold mb-1">{t.services.fields.billingCycle}</label>
+              <Select
+                value={watch('billingCycle')}
+                onValueChange={(val: any) => setValue('billingCycle', val)}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="monthly">شهرياً (Monthly)</SelectItem>
-                  <SelectItem value="yearly">سنوياً (Yearly)</SelectItem>
-                  <SelectItem value="one_time">دفعة واحدة (One-time)</SelectItem>
-                  <SelectItem value="free">مجاني (Free)</SelectItem>
+                  <SelectItem value="monthly">{t.services.billing.monthly}</SelectItem>
+                  <SelectItem value="yearly">{t.services.billing.yearly}</SelectItem>
+                  <SelectItem value="one_time">{t.services.billing.one_time}</SelectItem>
+                  <SelectItem value="free">{t.services.billing.free}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -167,52 +309,48 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold mb-1">تاريخ التجديد القادم</label>
+              <label className="block font-semibold mb-1">{t.services.fields.renewalDate}</label>
               <Input type="date" {...register('renewalDate')} />
             </div>
             <div>
-              <label className="block font-semibold mb-1">رابط لوحة التحكم (Dashboard URL)</label>
-              <Input {...register('dashboardUrl')} placeholder="https://..." />
+              <label className="block font-semibold mb-1">{t.services.fields.status}</label>
+              <Select
+                value={watch('status')}
+                onValueChange={(val: any) => setValue('status', val)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">{t.services.statusLabels.active}</SelectItem>
+                  <SelectItem value="cancelled">{t.services.statusLabels.cancelled}</SelectItem>
+                  <SelectItem value="expired">{t.services.statusLabels.expired}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
           <div>
-            <label className="block font-semibold mb-1">مجلد محلي (مسار المشروع)</label>
-            <div className="flex items-center gap-2">
-              <Input
-                {...register('localFolderPath')}
-                placeholder="/Users/.../my-project"
-                className="flex-1"
-                readOnly
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                  try {
-                    const res = await window.api.system.selectFolder();
-                    if (res.success && res.folderPath) {
-                      setValue('localFolderPath', res.folderPath);
-                    }
-                  } catch (err) {
-                    console.error(err);
-                  }
-                }}
-                className="h-8 px-3 gap-1.5 shrink-0"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                اختيار
-              </Button>
-            </div>
+            <label className="block font-semibold mb-1">{t.services.fields.dashboardUrl}</label>
+            <Input {...register('dashboardUrl')} placeholder={t.services.fields.dashboardUrlPlaceholder} />
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1">{t.services.fields.notes}</label>
+            <Input {...register('notes')} placeholder={t.services.fields.notesPlaceholder} />
           </div>
 
           <DialogFooter className="pt-4 border-t border-border/60">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
-              إلغاء
+              {t.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-purple-600 hover:bg-purple-700 text-white">
-              حفظ الخدمة
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isSubmitting}
+              className="bg-purple-600 hover:bg-purple-700 text-white font-semibold"
+            >
+              {serviceToEdit ? t.common.saveChanges : t.services.addServiceToProject}
             </Button>
           </DialogFooter>
         </form>

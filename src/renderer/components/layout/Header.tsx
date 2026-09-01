@@ -1,9 +1,9 @@
 import React from 'react';
 import { Search, Plus, Moon, Sun, Settings } from 'lucide-react';
 import { Button } from '../ui/button';
-import { SidebarTrigger } from '../ui/sidebar';
 import logoImg from '../../assets/logo.png';
 import { cn } from '../../lib/utils';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface HeaderProps {
   onOpenCommandPalette: () => void;
@@ -24,16 +24,24 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateToSettings,
   isSettingsActive,
 }) => {
+  const { t } = useLanguage();
+
   return (
-    <header className="h-11 border-b border-border/60 bg-card px-3 flex items-center justify-between sticky top-0 z-40 shrink-0 select-none">
-      {/* Right side in RTL: Sidebar Toggle + Brand Logo & Name */}
-      <div className="flex items-center gap-2">
-        <SidebarTrigger />
-        <div className="flex items-center gap-2">
-          <img src={logoImg} alt="منجز" className="h-6 w-6 rounded-md object-cover" />
-          <span className="font-black text-xs text-foreground font-mono tracking-tight">منجز</span>
-          <span className="text-[10px] text-muted-foreground font-mono bg-secondary px-1.5 py-0.5 rounded">v1.0</span>
-        </div>
+    <header className="h-11 border-b border-border/70 bg-card/85 backdrop-blur-md px-3 flex items-center justify-between sticky top-0 z-40 shrink-0 select-none app-drag-region">
+      {/* Start side: Brand Logo & Name */}
+      <div className="flex items-center gap-2 app-no-drag">
+        <img
+          src={logoImg}
+          alt={t.common.appName}
+          className="w-5 h-5 rounded-md object-contain shrink-0 shadow-2xs"
+          style={{ width: 20, height: 20, minWidth: 20, minHeight: 20 }}
+        />
+        <span className="font-bold text-xs text-foreground tracking-tight">
+          {t.common.appName}
+        </span>
+        <span className="text-[9px] text-muted-foreground font-mono bg-secondary/80 border border-border/60 px-1.5 py-0.2 rounded font-semibold">
+          {t.common.version}
+        </span>
       </div>
 
       {/* Global Search Bar (⌘K) */}
@@ -45,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <div className="flex items-center gap-2 truncate">
             <Search className="h-3 w-3 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
-            <span className="truncate">بحث شامل أو إجراء سريع...</span>
+            <span className="truncate">{t.header.searchPlaceholder}</span>
           </div>
           <kbd className="text-[10px] bg-card border border-border/60 px-1 rounded font-mono text-muted-foreground shrink-0">
             ⌘K
@@ -53,38 +61,39 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
       </div>
 
-      {/* Left side in RTL Controls: Quick Add + Theme + Settings */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* End side Controls: Quick Add + Theme + Settings */}
+      <div className="flex items-center gap-1.5 shrink-0 app-no-drag">
         <Button
           onClick={onOpenNewTaskModal}
+          variant="outline"
           size="sm"
-          className="h-7 px-2.5 text-[11px] font-semibold rounded-md bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+          className="h-7 px-2.5 text-[11px] font-medium rounded-md bg-secondary/70 hover:bg-secondary text-foreground border-border/80 gap-1"
         >
-          <Plus className="h-3 w-3" />
-          <span>مهمة</span>
+          <Plus className="h-3 w-3 text-muted-foreground" />
+          <span>{t.header.quickTask}</span>
         </Button>
 
         <Button
           onClick={onOpenNewProjectModal}
           size="sm"
-          className="h-7 px-2.5 text-[11px] font-semibold rounded-md bg-primary hover:bg-primary/90 text-primary-foreground gap-1"
+          className="h-7 px-2.5 text-[11px] font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 gap-1 shadow-2xs"
         >
           <Plus className="h-3 w-3" />
-          <span>مشروع</span>
+          <span>{t.header.quickProject}</span>
         </Button>
 
-        <div className="w-px h-4 bg-border/60 mx-0.5" />
+        <div className="w-px h-4 bg-border/70 mx-1" />
 
         {/* Theme Toggle */}
         <Button
           variant="ghost"
           size="icon"
           onClick={onToggleTheme}
-          title="تبديل المظهر (فاتح / داكن)"
-          className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary"
+          title={t.header.themeToggle}
+          className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
         >
           {theme === 'dark' ? (
-            <Sun className="h-3.5 w-3.5 text-amber-500" />
+            <Sun className="h-3.5 w-3.5" />
           ) : (
             <Moon className="h-3.5 w-3.5" />
           )}
@@ -95,12 +104,12 @@ export const Header: React.FC<HeaderProps> = ({
           variant="ghost"
           size="icon"
           onClick={onNavigateToSettings}
-          title="الإعدادات والنسخ الاحتياطي"
+          title={t.header.settings}
           className={cn(
             'h-7 w-7 rounded-md transition-colors',
             isSettingsActive
-              ? 'bg-primary/10 text-primary'
-              : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+              ? 'bg-secondary text-foreground font-semibold'
+              : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
           )}
         >
           <Settings className="h-3.5 w-3.5" />

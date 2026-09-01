@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const createServiceSchema = z.object({
   projectId: z.number({ required_error: 'اختر المشروع' }),
+  appId: z.number().nullable().optional(),
+  appIds: z.array(z.number()).optional(),
   serviceName: z.string().min(1, 'اسم الخدمة مطلوب').max(100),
   provider: z.string().optional(),
   emailAccount: z.string().email('بريد إلكتروني غير صالح').optional().or(z.literal('')),

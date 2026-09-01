@@ -4,6 +4,10 @@ export type ServiceStatus = 'active' | 'cancelled' | 'expired';
 export interface ServiceItem {
   id: number;
   projectId: number;
+  appId?: number | null;
+  appName?: string | null;
+  appIds?: number[];
+  linkedApps?: { id: number; name: string; appType: string }[];
   serviceName: string;
   provider?: string | null;
   emailAccount?: string | null;
@@ -22,6 +26,8 @@ export interface ServiceItem {
 
 export interface CreateServiceInput {
   projectId: number;
+  appId?: number | null;
+  appIds?: number[];
   serviceName: string;
   provider?: string;
   emailAccount?: string;

@@ -8,6 +8,8 @@ import { Task, TaskStatus } from '@shared/types/task.types';
 import { Note } from '@shared/types/note.types';
 import { formatDate } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
+import { getPriorityLabel } from '../../lib/utils';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface TasksViewProps {
   onOpenNewTaskModal: () => void;
@@ -20,6 +22,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onNavigateToProject,
   onOpenEditNote,
 }) => {
+  const { isRTL } = useLanguage();
   const [tasksList, setTasksList] = useState<Task[]>([]);
   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
   const [searchQuery, setSearchQuery] = useState('');
@@ -200,9 +203,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
                             ? 'warning'
                             : 'outline'
                         }
-                        className="text-[10px] font-mono"
+                        className="text-[10px] font-sans font-semibold"
                       >
-                        {task.priority}
+                        {getPriorityLabel(task.priority, isRTL)}
                       </Badge>
                       <Button
                         variant="ghost"

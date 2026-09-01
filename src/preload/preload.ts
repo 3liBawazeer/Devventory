@@ -4,6 +4,7 @@ import { CreateTaskInput, UpdateTaskInput } from '../shared/types/task.types';
 import { CreateNoteInput, UpdateNoteInput } from '../shared/types/note.types';
 import { CreateIssueInput, UpdateIssueInput } from '../shared/types/issue.types';
 import { CreateServiceInput, UpdateServiceInput } from '../shared/types/service.types';
+import { CreateAppInput, UpdateAppInput } from '../shared/types/app.types';
 
 const api = {
   projects: {
@@ -39,6 +40,13 @@ const api = {
     update: (input: UpdateServiceInput) => ipcRenderer.invoke('services:update', input),
     delete: (id: number) => ipcRenderer.invoke('services:delete', id),
   },
+  apps: {
+    getAll: (projectId: number) => ipcRenderer.invoke('apps:getAll', projectId),
+    getById: (id: number) => ipcRenderer.invoke('apps:getById', id),
+    create: (input: CreateAppInput) => ipcRenderer.invoke('apps:create', input),
+    update: (input: UpdateAppInput) => ipcRenderer.invoke('apps:update', input),
+    delete: (id: number) => ipcRenderer.invoke('apps:delete', id),
+  },
   dashboard: {
     getData: () => ipcRenderer.invoke('dashboard:getData'),
   },
@@ -56,6 +64,15 @@ const api = {
     openFolder: (folderPath: string) => ipcRenderer.invoke('system:openFolder', folderPath),
     openInApp: (data: { folderPath: string; appName: string }) =>
       ipcRenderer.invoke('system:openInApp', data),
+  },
+  ai: {
+    getSettings: () => ipcRenderer.invoke('ai:getSettings'),
+    saveSettings: (input: { provider: string; apiKey: string; model: string }) =>
+      ipcRenderer.invoke('ai:saveSettings', input),
+    testConnection: (input: { provider: string; apiKey: string; model: string }) =>
+      ipcRenderer.invoke('ai:testConnection', input),
+    extractTasks: (input: { noteContent: string; customPrompt?: string; provider?: string; model?: string }) =>
+      ipcRenderer.invoke('ai:extractTasks', input),
   },
 };
 

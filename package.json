@@ -61,7 +61,7 @@
     "sqlite",
     "drizzle-orm"
   ],
-  "author": "",
+  "author": "3li bawazir ,3libawazir.site",
   "license": "MIT",
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

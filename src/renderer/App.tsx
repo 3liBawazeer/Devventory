@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/layout/Header';
-import { Sidebar, NavView } from './components/layout/Sidebar';
+import { Sidebar, NavView, ProjectTab } from './components/layout/Sidebar';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { ProjectsView } from './features/projects/ProjectsView';
 import { ProjectDetailView } from './features/projects/ProjectDetailView';
-import { TasksView } from './features/tasks/TasksView';
-import { NotesView } from './features/notes/NotesView';
 import { NoteEditorView } from './features/notes/NoteEditorView';
-import { IssuesView } from './features/issues/IssuesView';
-import { ServicesView } from './features/services/ServicesView';
 import { SettingsView } from './features/settings/SettingsView';
 import { CommandPalette } from './components/common/CommandPalette';
 import { NewProjectModal } from './components/modals/NewProjectModal';
@@ -19,14 +15,18 @@ import { DeleteConfirmDialog } from './components/common/DeleteConfirmDialog';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { Note } from '@shared/types/note.types';
 import { Project } from '@shared/types/project.types';
+import { useLanguage } from './lib/i18n/LanguageContext';
+import { cn } from './lib/utils';
 
 import { SidebarProvider } from './components/ui/sidebar';
 
 export type MainView = NavView | 'project_detail' | 'note_editor';
 
 export const App: React.FC = () => {
+  const { isRTL, dir, t } = useLanguage();
   const [currentView, setCurrentView] = useState<MainView>('dashboard');
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  const [activeProjectTab, setActiveProjectTab] = useState<ProjectTab>('apps');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('monjez_theme');
     return saved === 'light' || saved === 'dark' ? saved : 'dark';
@@ -42,7 +42,7 @@ export const App: React.FC = () => {
   // Note editor full-view state
   const [editorNote, setEditorNote] = useState<Note | null>(null);
   const [editorProjectId, setEditorProjectId] = useState<number | undefined>(undefined);
-  const [editorReturnView, setEditorReturnView] = useState<'notes' | 'project_detail' | 'tasks'>('notes');
+  const [editorReturnView, setEditorReturnView] = useState<'project_detail' | 'dashboard'>('project_detail');
 
   // Modals state
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -81,14 +81,14 @@ export const App: React.FC = () => {
     setter(true);
   };
 
-  const handleOpenNewNote = (projectId?: number, returnTo: 'notes' | 'project_detail' | 'tasks' = 'notes') => {
+  const handleOpenNewNote = (projectId?: number, returnTo: 'project_detail' | 'dashboard' = 'project_detail') => {
     setEditorNote(null);
     setEditorProjectId(projectId || selectedProjectId || undefined);
     setEditorReturnView(returnTo);
     setCurrentView('note_editor');
   };
 
-  const handleOpenEditNote = (note: Note, returnTo: 'notes' | 'project_detail' | 'tasks' = 'notes') => {
+  const handleOpenEditNote = (note: Note, returnTo: 'project_detail' | 'dashboard' = 'project_detail') => {
     setEditorNote(note);
     setEditorProjectId(note.projectId);
     setEditorReturnView(returnTo);
@@ -99,7 +99,13 @@ export const App: React.FC = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
-  // Register Keyboard Shortcuts (Cmd+K, Cmd+1..6, Cmd+,, Cmd+D, N, Shift+N, Shift+P, Shift+I, Shift+S)
+  const handleNavigateToProjectDetail = (projectId: number, tab: ProjectTab = 'apps') => {
+    setSelectedProjectId(projectId);
+    setActiveProjectTab(tab);
+    setCurrentView('project_detail');
+  };
+
+  // Register Keyboard Shortcuts
   useKeyboardShortcuts({
     onOpenCommandPalette: () => setIsCommandPaletteOpen(true),
     onOpenNewTaskModal: () => openModalWithContext(setIsNewTaskModalOpen),
@@ -111,8 +117,25 @@ export const App: React.FC = () => {
     onOpenNewIssueModal: () => openModalWithContext(setIsNewIssueModalOpen),
     onOpenNewServiceModal: () => openModalWithContext(setIsNewServiceModalOpen),
     onNavigateToView: (view) => {
-      setCurrentView(view);
-      setSelectedProjectId(null);
+      if (view === 'dashboard' || view === 'projects' || view === 'settings') {
+        setCurrentView(view);
+        if (view !== 'settings') setSelectedProjectId(null);
+      } else if (['tasks', 'services', 'issues', 'notes'].includes(view)) {
+        const targetTab = view as ProjectTab;
+        setActiveProjectTab(targetTab);
+        if (selectedProjectId) {
+          setCurrentView('project_detail');
+        } else {
+          window.api.projects.getAll().then((res) => {
+            if (res.success && res.data && res.data.length > 0) {
+              setSelectedProjectId(res.data[0].id);
+              setCurrentView('project_detail');
+            } else {
+              setCurrentView('projects');
+            }
+          });
+        }
+      }
     },
     onToggleTheme: toggleTheme,
     onCloseModal: () => {
@@ -125,11 +148,6 @@ export const App: React.FC = () => {
     },
   });
 
-  const handleNavigateToProjectDetail = (projectId: number) => {
-    setSelectedProjectId(projectId);
-    setCurrentView('project_detail');
-  };
-
   const handleConvertNoteToTask = (note: Note) => {
     openModalWithContext(setIsNewTaskModalOpen, note.projectId);
   };
@@ -140,6 +158,7 @@ export const App: React.FC = () => {
       await window.api.projects.delete(deleteTarget.id);
       if (selectedProjectId === deleteTarget.id) {
         setCurrentView('projects');
+        setSelectedProjectId(null);
       }
       setDeleteTarget(null);
       triggerRefresh();
@@ -148,15 +167,15 @@ export const App: React.FC = () => {
     }
   };
 
-  const getActiveSidebarView = (): NavView => {
-    if (currentView === 'project_detail') return 'projects';
-    if (currentView === 'note_editor') return 'notes';
-    return currentView as NavView;
-  };
-
   return (
     <SidebarProvider defaultOpen={true}>
-      <div className="h-screen w-screen bg-background text-foreground dir-rtl font-sans antialiased flex flex-col overflow-hidden select-none">
+      <div
+        dir={dir}
+        className={cn(
+          'h-screen w-screen bg-background text-foreground font-sans antialiased flex flex-col overflow-hidden select-none',
+          isRTL ? 'dir-rtl' : 'dir-ltr'
+        )}
+      >
         {/* Fixed Header */}
         <Header
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
@@ -178,12 +197,24 @@ export const App: React.FC = () => {
         <div className="flex-1 flex overflow-hidden">
           {/* Sidebar Navigation */}
           <Sidebar
-            currentView={getActiveSidebarView()}
+            currentView={currentView}
+            selectedProjectId={selectedProjectId}
+            activeProjectTab={activeProjectTab}
             onNavigate={(view) => {
               setCurrentView(view);
-              setSelectedProjectId(null);
+              if (view === 'dashboard' || view === 'projects') {
+                setSelectedProjectId(null);
+              }
+            }}
+            onSelectProject={(pId, tab) => {
+              handleNavigateToProjectDetail(pId, tab || activeProjectTab);
+            }}
+            onOpenNewProjectModal={() => {
+              setEditingProject(null);
+              setIsNewProjectModalOpen(true);
             }}
             onOpenNewTaskModal={() => openModalWithContext(setIsNewTaskModalOpen)}
+            refreshTrigger={refreshKey}
           />
 
           {/* Scrollable View Area */}
@@ -203,7 +234,7 @@ export const App: React.FC = () => {
             {currentView === 'projects' && (
               <ProjectsView
                 key={`projects-${refreshKey}`}
-                onSelectProject={handleNavigateToProjectDetail}
+                onSelectProject={(pId) => handleNavigateToProjectDetail(pId, 'apps')}
                 onOpenNewProjectModal={() => {
                   setEditingProject(null);
                   setIsNewProjectModalOpen(true);
@@ -224,76 +255,43 @@ export const App: React.FC = () => {
 
             {currentView === 'project_detail' && selectedProjectId && (
               <ProjectDetailView
-                key={`project-detail-${selectedProjectId}-${refreshKey}`}
+                key={`project-detail-${selectedProjectId}`}
                 projectId={selectedProjectId}
-                onBack={() => setCurrentView('projects')}
+                refreshTrigger={refreshKey}
+                initialTab={activeProjectTab}
+                onTabChange={(tab) => setActiveProjectTab(tab)}
+                onSwitchProject={(newId) => handleNavigateToProjectDetail(newId, activeProjectTab)}
+                onBack={() => {
+                  setCurrentView('projects');
+                  setSelectedProjectId(null);
+                }}
                 onOpenTaskModalForProject={(pId) => openModalWithContext(setIsNewTaskModalOpen, pId)}
                 onOpenNoteModalForProject={(pId) => handleOpenNewNote(pId, 'project_detail')}
                 onOpenEditNoteModal={(note) => handleOpenEditNote(note, 'project_detail')}
                 onOpenIssueModalForProject={(pId) => openModalWithContext(setIsNewIssueModalOpen, pId)}
                 onOpenServiceModalForProject={(pId) => openModalWithContext(setIsNewServiceModalOpen, pId)}
-                onOpenLinkModalForProject={() => {}}
-                onConvertNoteToTask={handleConvertNoteToTask}
-              />
-            )}
-
-            {currentView === 'tasks' && (
-              <TasksView
-                key={`tasks-${refreshKey}`}
-                onOpenNewTaskModal={() => openModalWithContext(setIsNewTaskModalOpen)}
-                onNavigateToProject={handleNavigateToProjectDetail}
-                onOpenEditNote={(note) => handleOpenEditNote(note, 'tasks')}
-              />
-            )}
-
-            {currentView === 'notes' && (
-              <NotesView
-                key={`notes-${refreshKey}`}
-                onOpenNewNoteModal={() => handleOpenNewNote(undefined, 'notes')}
-                onOpenEditNoteModal={(note) => handleOpenEditNote(note, 'notes')}
-                onNavigateToProject={handleNavigateToProjectDetail}
                 onConvertNoteToTask={handleConvertNoteToTask}
               />
             )}
 
             {currentView === 'note_editor' && (
               <NoteEditorView
-                key={`note-editor-${editorNote?.id || 'new'}-${refreshKey}`}
+                key={`note-editor-${editorNote?.id || 'new'}`}
                 noteToEdit={editorNote}
                 defaultProjectId={editorProjectId}
                 onBack={() => {
                   if (editorReturnView === 'project_detail' && selectedProjectId) {
                     setCurrentView('project_detail');
-                  } else if (editorReturnView === 'tasks') {
-                    setCurrentView('tasks');
                   } else {
-                    setCurrentView('notes');
+                    setCurrentView('dashboard');
                   }
                 }}
                 onSuccess={() => triggerRefresh()}
                 backLabel={
                   editorReturnView === 'project_detail'
                     ? 'العودة لتفاصيل المشروع'
-                    : editorReturnView === 'tasks'
-                    ? 'العودة للمهام'
-                    : 'العودة للملاحظات'
+                    : 'العودة للرئيسية'
                 }
-              />
-            )}
-
-            {currentView === 'issues' && (
-              <IssuesView
-                key={`issues-${refreshKey}`}
-                onOpenNewIssueModal={() => openModalWithContext(setIsNewIssueModalOpen)}
-                onNavigateToProject={handleNavigateToProjectDetail}
-              />
-            )}
-
-            {currentView === 'services' && (
-              <ServicesView
-                key={`services-${refreshKey}`}
-                onOpenNewServiceModal={() => openModalWithContext(setIsNewServiceModalOpen)}
-                onNavigateToProject={handleNavigateToProjectDetail}
               />
             )}
 
@@ -307,7 +305,15 @@ export const App: React.FC = () => {
           onClose={() => setIsCommandPaletteOpen(false)}
           onSelectResult={(item) => {
             if (item.projectId) {
-              handleNavigateToProjectDetail(item.projectId);
+              const tabMap: Record<string, ProjectTab> = {
+                app: 'apps',
+                task: 'tasks',
+                service: 'services',
+                issue: 'issues',
+                note: 'notes',
+              };
+              const tab = tabMap[item.category] || 'tasks';
+              handleNavigateToProjectDetail(item.projectId, tab);
             }
           }}
           onQuickAction={(action) => {
@@ -360,8 +366,12 @@ export const App: React.FC = () => {
             isOpen={!!deleteTarget}
             onClose={() => setDeleteTarget(null)}
             onConfirm={handleDeleteProjectConfirm}
-            title={`حذف المشروع "${deleteTarget.title}"`}
-            description="هل أنت متأكد من رغبتك في حذف هذا المشروع؟ سيتم حذف جميع البيانات والمهام المرتبطة به نهائياً."
+            title={isRTL ? `حذف المشروع "${deleteTarget.title}"` : `Delete Project "${deleteTarget.title}"`}
+            description={
+              isRTL
+                ? 'هل أنت متأكد من رغبتك في حذف هذا المشروع؟ سيتم حذف جميع البيانات والمهام المرتبطة به نهائياً.'
+                : 'Are you sure you want to delete this project? All associated tasks and services will be permanently removed.'
+            }
           />
         )}
       </div>
