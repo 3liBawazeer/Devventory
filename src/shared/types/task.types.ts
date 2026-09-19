@@ -3,7 +3,8 @@ export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 
 export interface Task {
   id: number;
-  projectId: number;
+  projectId: number | null;
+  appId?: number | null;
   noteId?: number | null;
   issueId?: number | null;
   title: string;
@@ -18,7 +19,8 @@ export interface Task {
 }
 
 export interface CreateTaskInput {
-  projectId: number;
+  projectId: number | null;
+  appId?: number | null;
   noteId?: number;
   issueId?: number;
   title: string;

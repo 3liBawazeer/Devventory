@@ -1,3 +1,11 @@
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator } from '../../components/ui/select';
+import { PageHeader } from '../../components/common/PageLayout';
+import { IssueNoteLinkModal } from '../../components/modals/IssueNoteLinkModal';
+import { AppScopeFilter, appIdForScope, matchesAppScope } from '../../lib/app-scope';
+import { billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
+import { AppDetailView } from '../apps/AppDetailView';
+import { NewIssueModal } from '../../components/modals/NewIssueModal';
+import { NewTaskModal } from '../../components/modals/NewTaskModal';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
@@ -29,6 +37,7 @@ import {
   Package,
   Code,
   Terminal,
+  Filter,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -59,12 +68,14 @@ export type TabType = 'apps' | 'tasks' | 'services' | 'issues' | 'notes';
 
 interface ProjectDetailViewProps {
   projectId: number;
+  initialAppId?: number | null;
   initialTab?: TabType;
   refreshTrigger?: number;
   onBack: () => void;
+  onOpenEditProjectModal: (project: Project) => void;
   onOpenTaskModalForProject: (projectId: number) => void;
-  onOpenNoteModalForProject: (projectId: number) => void;
-  onOpenEditNoteModal?: (note: Note) => void;
+  onOpenNoteModalForProject: (projectId: number, appId?: number | null, returnAppId?: number | null) => void;
+  onOpenEditNoteModal?: (note: Note, returnAppId?: number | null) => void;
   onOpenIssueModalForProject: (projectId: number) => void;
   onOpenServiceModalForProject: (projectId: number) => void;
   onOpenLinkModalForProject?: (projectId: number) => void;
@@ -75,9 +86,11 @@ interface ProjectDetailViewProps {
 
 export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   projectId,
+  initialAppId = null,
   initialTab = 'apps',
   refreshTrigger,
   onBack,
+  onOpenEditProjectModal,
   onOpenTaskModalForProject,
   onOpenNoteModalForProject,
   onOpenEditNoteModal,
@@ -91,14 +104,35 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [project, setProject] = useState<any>(null);
   const [allProjects, setAllProjects] = useState<Project[]>([]);
   const [apps, setApps] = useState<ProjectApp[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [issues, setIssues] = useState<Issue[]>([]);
-  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [allTasks, setTasks] = useState<Task[]>([]);
+  const [allNotes, setNotes] = useState<Note[]>([]);
+  const [allIssues, setIssues] = useState<Issue[]>([]);
+  const [linkingIssue, setLinkingIssue] = useState<Issue | null>(null);
+  const [allServices, setServices] = useState<ServiceItem[]>([]);
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [isLoading, setIsLoading] = useState(true);
   const [copiedPath, setCopiedPath] = useState(false);
-  const [copiedAppCommand, setCopiedAppCommand] = useState<number | null>(null);
+
+  const [selectedAppId, setSelectedAppId] = useState<number | null>(initialAppId);
+  const [itemScope, setItemScope] = useState<AppScopeFilter>('all');
+  const scopeFilterId = React.useId();
+  const [createForApp, setCreateForApp] = useState<TabType | null>(null);
+  const selectedApp = apps.find((app) => app.id === selectedAppId);
+  const effectiveScope: AppScopeFilter = selectedAppId !== null ? `app:${selectedAppId}` : itemScope;
+  const creationAppId = appIdForScope(effectiveScope);
+  const inScope = (item: { appId?: number | null; appIds?: number[] }) => matchesAppScope(item, effectiveScope);
+  const tasks = allTasks.filter(inScope);
+  const notes = allNotes.filter(inScope);
+  const issues = allIssues.filter(inScope);
+  const services = allServices.filter(inScope);
+  useEffect(() => { setItemScope('all'); }, [projectId]);
+  useEffect(() => { setSelectedAppId(initialAppId); }, [initialAppId]);
+  useEffect(() => {
+    if (isLoading) return;
+    if (selectedAppId && !apps.some((app) => app.id === selectedAppId)) setSelectedAppId(null);
+    const filteredAppId = appIdForScope(itemScope);
+    if (filteredAppId !== null && !apps.some((app) => app.id === filteredAppId)) setItemScope('all');
+  }, [apps, selectedAppId, itemScope, isLoading]);
 
   // App modal states
   const [isNewAppModalOpen, setIsNewAppModalOpen] = useState(false);
@@ -215,7 +249,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
-    if (onTabChange) onTabChange(tab);
+    onTabChange?.(tab);
   };
 
   const handleLinkOrChangeFolder = async () => {
@@ -272,6 +306,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     try {
       const res = await window.api.tasks.create({
         projectId,
+        appId: creationAppId,
         title,
         priority: 'medium',
         status: 'todo',
@@ -391,7 +426,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   // Calculate costs for this project
   let monthlyTotal = 0;
   let yearlyTotal = 0;
-  for (const s of services) {
+  for (const s of allServices) {
     if (s.status === 'active') {
       if (s.billingCycle === 'monthly') {
         monthlyTotal += s.cost;
@@ -447,33 +482,31 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   });
 
   return (
-    <div className="p-6 space-y-5 w-full animate-in fade-in-0 duration-200">
-      {/* Top Breadcrumb & Switcher Bar */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs">
-          <Button
-            onClick={onBack}
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 gap-1 text-xs text-muted-foreground hover:text-foreground font-medium"
-          >
-            {isRTL ? <ArrowRight className="h-3.5 w-3.5" /> : <ArrowLeft className="h-3.5 w-3.5" />}
-            <span>{t.projects.title}</span>
+    <div className="page-shell">
+      {!selectedApp && <>
+      <PageHeader title={project.name}
+        description={project.description || (isRTL ? 'تطبيقات المشروع ومهامه ومشاكله وملاحظاته وخدماته.' : 'Manage this project and its application items.')}
+        breadcrumbs={[
+          { label: t.projects.title, onClick: onBack },
+          { label: project.name, onClick: () => handleTabChange('apps') },
+          { label: tabs.find((tab) => tab.id === activeTab)?.label || t.apps.title },
+        ]}
+        metadata={<><Badge variant="secondary">{isRTL ? 'مشروع' : 'Project'}</Badge><Badge variant="outline">{statusLabel(project.status)}</Badge></>}>
+          <Button variant="outline" size="sm" onClick={() => onOpenEditProjectModal(project)}>
+            <Edit className="h-4 w-4" />
+            {isRTL ? 'تعديل المشروع' : 'Edit project'}
           </Button>
-
-          <span className="text-muted-foreground/50">/</span>
-
-          {/* Project Switcher Dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-secondary text-xs font-bold text-foreground transition-colors group"
               >
                 <span className={`h-2 w-2 rounded-full ${statusColor(project.status)}`} />
-                <span>{project.name}</span>
+                <span>{t.projects.switchProject}</span>
                 <ChevronDown className="h-3 w-3 text-muted-foreground group-hover:text-foreground transition-colors" />
-              </button>
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
               <div className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider font-mono">
@@ -495,31 +528,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-
-        {/* Project Priority & Status */}
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium bg-secondary px-2 py-0.5 rounded-full border border-border/50">
-            <span className={`h-2 w-2 rounded-full ${statusColor(project.status)}`} />
-            {statusLabel(project.status)}
-          </span>
-          <Badge variant="outline" className="text-[10px] font-mono uppercase">
-            أولوية {project.priority}
-          </Badge>
-        </div>
-      </div>
+        <Badge variant="outline">{t.common.priority}: {getPriorityLabel(project.priority, isRTL)}</Badge>
+      </PageHeader>
 
       {/* Project Overview Card Header */}
       <Card className="border-border/70 shadow-xs">
         <CardContent className="p-5 space-y-4">
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div className="space-y-1.5 flex-1">
-              <h1 className="text-xl font-black text-foreground tracking-tight">{project.name}</h1>
-              <p className="text-xs text-muted-foreground leading-relaxed max-w-3xl">
-                {project.description || 'لا يوجد وصف مضاف لهذا المشروع.'}
-              </p>
-            </div>
-
+          <div className="flex flex-wrap items-center justify-between gap-4">
             {/* External Links & Folder Actions */}
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <OpenInAppMenu
@@ -620,7 +635,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           <div className="pt-3 border-t border-border/40 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                onClick={() => onOpenTaskModalForProject(projectId)}
+                onClick={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
                 size="sm"
                 className="h-7 px-3 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 rounded-md shadow-2xs transition-colors"
               >
@@ -640,7 +655,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <span>{t.apps.newApp}</span>
               </Button>
               <Button
-                onClick={() => onOpenServiceModalForProject(projectId)}
+                onClick={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)}
                 size="sm"
                 variant="outline"
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
@@ -649,7 +664,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <span>إضافة خدمة</span>
               </Button>
               <Button
-                onClick={() => onOpenIssueModalForProject(projectId)}
+                onClick={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
                 size="sm"
                 variant="outline"
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
@@ -658,7 +673,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <span>تسجيل مشكلة</span>
               </Button>
               <Button
-                onClick={() => onOpenNoteModalForProject(projectId)}
+                onClick={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
                 size="sm"
                 variant="outline"
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
@@ -670,7 +685,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
             <div className="text-xs text-muted-foreground flex items-center gap-2 bg-secondary/40 px-3 py-1.5 rounded-lg border border-border/50 font-mono">
               <CreditCard className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
-              <span className="text-muted-foreground">المصاريف:</span>
+              <span className="text-muted-foreground">{isRTL ? 'إجمالي خدمات المشروع:' : 'All project services:'}</span>
               <span className="font-semibold text-foreground font-mono">{formatCurrency(monthlyTotal)}</span>
               <span className="text-muted-foreground/60 text-[10px]">/شهر</span>
               <span className="text-border mx-0.5">•</span>
@@ -681,9 +696,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         </CardContent>
       </Card>
 
-      {/* Segmented Tabs Navigation */}
-      <div className="flex items-center justify-between gap-4 border-b border-border/60 pb-2">
-        <div className="flex items-center gap-1 bg-secondary/60 p-1 rounded-lg border border-border/40">
+      {/* Segmented Tabs Navigation & Scope Filter */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-5 border-b border-border/60 pb-3">
+        <div className="flex min-w-0 items-center gap-1 bg-secondary/60 p-1 rounded-lg border border-border/40 overflow-x-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -691,7 +706,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               <button
                 key={tab.id}
                 onClick={() => handleTabChange(tab.id)}
-                className={`px-3 py-1.5 text-xs rounded-md font-semibold flex items-center gap-2 transition-all ${isActive
+                className={`px-3 py-1.5 text-xs rounded-md font-semibold flex items-center gap-2 transition-all shrink-0 ${isActive
                   ? 'bg-card text-foreground shadow-2xs border border-border/60'
                   : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
                   }`}
@@ -708,8 +723,42 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             );
           })}
         </div>
-      </div>
 
+      {activeTab !== 'apps' && <div className="w-full md:w-64 shrink-0 space-y-1.5">
+          <label htmlFor={scopeFilterId} className="sr-only">{isRTL ? 'عرض العناصر' : 'Show items'}</label>
+            <Select value={itemScope} onValueChange={(value) => setItemScope(value as AppScopeFilter)}>
+              <SelectTrigger id={scopeFilterId} className="h-10 gap-2 font-semibold [&>span]:flex-1 [&>span]:min-w-0" aria-describedby={`${scopeFilterId}-description`}>
+                <Filter className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{isRTL ? 'الكل' : 'All'}</SelectItem>
+                <SelectItem value="project">{isRTL ? 'عامة للمشروع' : 'Project-wide'}</SelectItem>
+                {apps.length > 0 && <>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel>{t.apps.title}</SelectLabel>
+                    {apps.map((app) => <SelectItem key={app.id} value={`app:${app.id}`}>{app.name}</SelectItem>)}
+                  </SelectGroup>
+                </>}
+              </SelectContent>
+            </Select>
+            <p id={`${scopeFilterId}-description`} className="text-[11px] leading-relaxed text-muted-foreground">
+              {itemScope === 'project'
+                ? (isRTL ? 'يعرض عناصر هذا المشروع غير المرتبطة بأي تطبيق.' : 'Shows this project’s items that are not linked to any application.')
+                : itemScope === 'all'
+                  ? (isRTL ? 'يعرض عناصر المشروع العامة وعناصر جميع تطبيقاته.' : 'Shows project-wide items and items from every application.')
+                  : (isRTL ? 'يعرض العناصر المرتبطة بالتطبيق المحدد فقط.' : 'Shows only items linked to the selected application.')}
+            </p>
+      </div>}
+      </div>
+      </>}
+
+      <AppDetailView initialOverview={initialAppId === null} app={selectedApp} projectName={project.name} activeTab={activeTab}
+        counts={{ tasks: tasks.length, issues: issues.length, notes: notes.length, services: services.length }}
+        onTabChange={handleTabChange} onBackToProjects={onBack} onBack={() => { setSelectedAppId(null); setActiveTab('apps'); onTabChange?.('apps'); }}
+        onEdit={() => { if (selectedApp) { setAppToEdit(selectedApp); setIsNewAppModalOpen(true); } }}
+        onAdd={(tab) => tab === 'notes' ? onOpenNoteModalForProject(projectId, creationAppId, selectedAppId) : setCreateForApp(tab)}>
       {/* ===================== APPS & REPOSITORIES TAB ===================== */}
       {activeTab === 'apps' && (
         <div className="space-y-4 animate-in fade-in-0 duration-150">
@@ -718,7 +767,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <div className="flex items-center gap-2.5 text-foreground">
               <Code className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">
-                تطبيقات ومستودعات ومساحات عمل <strong>{project.name}</strong> (الويب، تطبيقات الجوال، خوادم الباك إند) مع إمكانية ربط اشتراكات وخدمات كل تطبيق بشكل مستقل.
+                تطبيقات مشروع <strong>{project.name}</strong>. افتح تفاصيل التطبيق لإدارة مهامه ومشاكله وملاحظاته وخدماته.
               </span>
             </div>
             <Button
@@ -766,7 +815,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 };
 
                 const appTypeLabel = (t.apps.types as any)[app.appType] || app.appType;
-                const linkedAppServices = services.filter(
+                const linkedAppServices = allServices.filter(
                   (s) => s.appId === app.id || s.appIds?.includes(app.id)
                 );
 
@@ -777,7 +826,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   >
                     {/* Header */}
                     <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="p-1.5 rounded-lg bg-secondary/80 border border-border/60 shrink-0">
                             {getAppIcon()}
@@ -801,10 +850,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
                         {/* Actions */}
                         <div className="flex items-center gap-1 shrink-0">
+                          <Button variant="outline" size="sm" onClick={() => { setSelectedAppId(app.id); setActiveTab('tasks'); }}>
+                            {isRTL ? 'تفاصيل التطبيق' : 'App details'}
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
                             onClick={() => {
                               setAppToEdit(app);
                               setIsNewAppModalOpen(true);
@@ -816,7 +868,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
                             onClick={() => handleDeleteApp(app.id)}
                             title={t.common.delete}
                           >
@@ -832,144 +884,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         </p>
                       )}
 
-                      {/* Folder Path & Openers */}
-                      {app.folderPath ? (
-                        <div className="p-2 rounded-lg bg-secondary/40 border border-border/50 flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-1.5 min-w-0 text-muted-foreground font-mono text-[11px]">
-                            <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            <span className="truncate" title={app.folderPath}>
-                              {app.folderPath}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <OpenInAppMenu folderPath={app.folderPath} />
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                              onClick={() => {
-                                navigator.clipboard.writeText(app.folderPath!);
-                              }}
-                              title={t.common.copyPath}
-                            >
-                              <Copy className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="p-2 rounded-lg bg-secondary/20 border border-dashed border-border/60 text-muted-foreground text-[11px] flex items-center justify-between">
-                          <span>{t.apps.fields.folderPlaceholder}</span>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 px-2 text-[10px]"
-                            onClick={() => {
-                              setAppToEdit(app);
-                              setIsNewAppModalOpen(true);
-                            }}
-                          >
-                            {isRTL ? 'تحديد مجلد' : 'Set folder'}
-                          </Button>
-                        </div>
-                      )}
-
-                      {/* URLs & Repos */}
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {(app.devUrl || app.port) && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-6 px-2 text-[10px] font-mono gap-1 bg-secondary/50 hover:bg-secondary"
-                            onClick={() => openExternal(app.devUrl || `http://localhost:${app.port}`)}
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                            <span>{app.devUrl || `http://localhost:${app.port}`}</span>
-                          </Button>
-                        )}
-                        {app.liveUrl && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-6 px-2 text-[10px] gap-1 bg-secondary/50 hover:bg-secondary"
-                            onClick={() => openExternal(app.liveUrl)}
-                          >
-                            <Globe className="h-3 w-3" />
-                            <span>{t.apps.actions.openLiveUrl}</span>
-                          </Button>
-                        )}
-                        {app.repoUrl && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-6 px-2 text-[10px] gap-1 bg-secondary/50 hover:bg-secondary"
-                            onClick={() => openExternal(app.repoUrl)}
-                          >
-                            <Github className="h-3 w-3" />
-                            <span>{t.apps.actions.openRepo}</span>
-                          </Button>
-                        )}
-                      </div>
-
-                      {/* Run Command */}
-                      {app.runCommand && (
-                        <div className="flex items-center justify-between gap-2 p-1.5 px-2 rounded-md bg-secondary/50 border border-border/50 text-[11px] font-mono">
-                          <div className="flex items-center gap-1.5 text-muted-foreground truncate">
-                            <Terminal className="h-3 w-3 text-muted-foreground shrink-0" />
-                            <span className="truncate text-foreground">{app.runCommand}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(app.runCommand!);
-                              setCopiedAppCommand(app.id);
-                              setTimeout(() => setCopiedAppCommand(null), 1500);
-                            }}
-                            className="text-[10px] text-muted-foreground hover:text-foreground shrink-0 flex items-center gap-1"
-                          >
-                            {copiedAppCommand === app.id ? (
-                              <span className="text-emerald-500 font-sans font-medium text-[10px]">
-                                {t.apps.actions.commandCopied}
-                              </span>
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                          </button>
-                        </div>
-                      )}
                     </div>
 
-                    {/* Footer: Linked Services & Cost */}
-                    <div className="pt-2 border-t border-border/50 text-[11px] flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-muted-foreground font-medium">
-                          {t.apps.actions.linkedServices}:
-                        </span>
-                        {linkedAppServices.length > 0 ? (
-                          linkedAppServices.map((s) => (
-                            <Badge
-                              key={s.id}
-                              variant="outline"
-                              className="text-[9px] py-0 font-mono bg-secondary/60 cursor-pointer hover:border-foreground/40"
-                              onClick={() => {
-                                setSelectedService(s);
-                                setIsDetailsModalOpen(true);
-                              }}
-                            >
-                              {s.serviceName} ({formatCurrency(s.cost, s.currency, language)})
-                            </Badge>
-                          ))
-                        ) : (
-                          <span className="text-[10px] text-muted-foreground/70">
-                            {t.apps.actions.noServicesLinked}
-                          </span>
-                        )}
-                      </div>
-
-                      {app.totalMonthlyCost && app.totalMonthlyCost > 0 ? (
-                        <span className="font-mono font-bold text-foreground text-xs shrink-0">
-                          {formatCurrency(app.totalMonthlyCost, 'USD', language)}/mo
-                        </span>
-                      ) : null}
+                    <div className="pt-3 border-t border-border grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-muted-foreground">
+                      <span>{allTasks.filter((item) => item.appId === app.id).length} {t.tasks.title}</span>
+                      <span>{allIssues.filter((item) => item.appId === app.id).length} {t.sidebar.issues}</span>
+                      <span>{allNotes.filter((item) => item.appId === app.id).length} {t.sidebar.notes}</span>
+                      <span>{linkedAppServices.length} {t.services.title}</span>
                     </div>
                   </Card>
                 );
@@ -982,6 +903,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {/* ===================== SERVICES TAB ===================== */}
       {activeTab === 'services' && (
         <div className="space-y-4 animate-in fade-in-0 duration-150">
+          {!selectedApp && <>
           {/* Top Info Banner */}
           <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-secondary/30 border border-border/60 text-xs">
             <div className="flex items-center gap-2 text-muted-foreground">
@@ -991,7 +913,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </span>
             </div>
             <Button
-              onClick={() => onOpenServiceModalForProject(projectId)}
+              onClick={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)}
               size="sm"
               className="h-7 px-3 text-[11px] gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md shrink-0 transition-colors"
             >
@@ -1000,18 +922,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             </Button>
           </div>
 
+          </>}
           {services.length === 0 ? (
             <EmptyState
               icon={Server}
               title={t.services.emptyTitle}
               description={t.services.emptyDesc}
               actionLabel={t.services.newService}
-              onAction={() => onOpenServiceModalForProject(projectId)}
+              onAction={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)}
             />
           ) : (
             <Card>
-              <CardContent className="p-0">
-                <table className="w-full text-start text-xs">
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="data-table w-full text-start text-xs">
                   <thead>
                     <tr className="text-muted-foreground border-b border-border/40">
                       <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.services.table.serviceAndProvider}</th>
@@ -1080,7 +1003,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         <td className="py-3 px-4 font-bold text-foreground font-mono">
                           {formatCurrency(s.cost, s.currency)}
                           <span className="text-muted-foreground font-normal text-[10px]">
-                            /{s.billingCycle === 'monthly' ? 'شهر' : s.billingCycle === 'yearly' ? 'سنة' : s.billingCycle}
+                            /{billingCycleLabel(s.billingCycle, isRTL)}
                           </span>
                         </td>
 
@@ -1119,7 +1042,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                   : 'bg-muted-foreground'
                                 }`}
                             />
-                            {s.status === 'active' ? 'نشطة' : s.status === 'expired' ? 'منتهية' : 'ملغاة'}
+                            {serviceStatusLabel(s.status, isRTL)}
                           </span>
                         </td>
 
@@ -1181,7 +1104,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               <Input
                 value={quickTaskTitle}
                 onChange={(e) => setQuickTaskTitle(e.target.value)}
-                placeholder="+ إضافة مهمة سريعة للمشروع... (اضغط Enter للحفظ)"
+                placeholder={creationAppId !== null ? (isRTL ? '+ إضافة مهمة سريعة للتطبيق المحدد...' : '+ Quick task for selected application...') : (isRTL ? '+ إضافة مهمة عامة للمشروع...' : '+ Quick project-wide task...')}
                 className="h-8 text-xs bg-secondary/40 border-border/60 placeholder:text-muted-foreground"
                 disabled={isCreatingTask}
               />
@@ -1227,9 +1150,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <EmptyState
               icon={CheckSquare}
               title="لا توجد مهام مطابقة"
-              description="أضف مهامًا لهذا المشروع لتنظيم العمل والخطوات القادمة."
+              description={selectedApp ? "أضف أول مهمة لهذا التطبيق لتنظيم خطوات العمل فيه." : "أضف مهمة للمشروع، واربطها بتطبيق إذا كانت تخصّه."}
               actionLabel="إضافة مهمة مفصلة"
-              onAction={() => onOpenTaskModalForProject(projectId)}
+              onAction={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
             />
           ) : (
             <Card>
@@ -1246,7 +1169,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         onClick={() => {
                           if (hasNote && onOpenEditNoteModal) {
                             if (linkedNote) {
-                              onOpenEditNoteModal(linkedNote);
+                              onOpenEditNoteModal(linkedNote, selectedAppId);
                             }
                           }
                         }}
@@ -1285,6 +1208,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                   <span>{linkedNote ? linkedNote.title : 'ملاحظة'}</span>
                                 </span>
                               )}
+                              {task.appId && (() => {
+                                const linkedApp = apps.find((a) => a.id === task.appId);
+                                if (!linkedApp) return null;
+                                return (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium border border-primary/20 shrink-0"
+                                    title={`مرتبط بتطبيق: ${linkedApp.name}`}
+                                  >
+                                    <Smartphone className="h-2.5 w-2.5" />
+                                    <span>{linkedApp.name}</span>
+                                  </span>
+                                );
+                              })()}
                             </div>
                             {task.description && (
                               <p className="text-[10px] text-muted-foreground mt-0.5 truncate max-w-md">
@@ -1294,7 +1230,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                           {task.dueDate && (
                             <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono">
                               <Calendar className="h-3 w-3" />
@@ -1313,11 +1249,60 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           >
                             {getPriorityLabel(task.priority, isRTL)}
                           </Badge>
+                          {apps.length > 0 && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                                  title={isRTL ? 'تغيير ارتباط التطبيق' : 'Reassign app'}
+                                >
+                                  <Layers className="h-3 w-3" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align={isRTL ? 'start' : 'end'} className="min-w-[170px]">
+                                <div className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase font-mono">
+                                  {isRTL ? 'ارتباط المهمة' : 'Task Scope'}
+                                </div>
+                                <DropdownMenuItem
+                                  onClick={async () => {
+                                    const res = await window.api.tasks.update({ id: task.id, appId: null });
+                                    if (res.success) refreshTasks(); else alert(res.error);
+                                  }}
+                                  className={`flex items-center justify-between text-xs cursor-pointer ${
+                                    !task.appId ? 'bg-secondary font-bold text-primary' : ''
+                                  }`}
+                                >
+                                  <span>{isRTL ? 'عام على مستوى المشروع' : 'Project-wide'}</span>
+                                  {!task.appId && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                                </DropdownMenuItem>
+                                {apps.map((a) => (
+                                  <DropdownMenuItem
+                                    key={a.id}
+                                    onClick={async () => {
+                                      const res = await window.api.tasks.update({ id: task.id, appId: a.id });
+                                      if (res.success) refreshTasks(); else alert(res.error);
+                                    }}
+                                    className={`flex items-center justify-between text-xs cursor-pointer ${
+                                      task.appId === a.id ? 'bg-secondary font-bold text-primary' : ''
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 truncate">
+                                      <Smartphone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                      <span className="truncate">{a.name}</span>
+                                    </div>
+                                    {task.appId === a.id && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => handleDeleteTask(task.id)}
-                            className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                             title="حذف المهمة"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -1336,12 +1321,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {/* ===================== ISSUES TAB ===================== */}
       {activeTab === 'issues' && (
         <div className="space-y-4 animate-in fade-in-0 duration-150">
+          {!selectedApp && (
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-foreground">
-              سجل المشاكل والأخطاء لهذا المشروع ({issues.length})
+              سجل المشاكل والأخطاء: {project.name} ({issues.length})
             </h3>
             <Button
-              onClick={() => onOpenIssueModalForProject(projectId)}
+              onClick={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
               size="sm"
               className="h-7 px-3 text-[11px] gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md transition-colors"
             >
@@ -1349,14 +1335,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               <span>تسجيل مشكلة</span>
             </Button>
           </div>
+          )}
 
           {issues.length === 0 ? (
             <EmptyState
               icon={AlertTriangle}
               title="لا توجد مشاكل مسجلة"
-              description="سجل الأخطاء والمشاكل التقنية لتتبعها وحلها بشكل منظم."
+              description={selectedApp ? "سجل المشاكل الخاصة بهذا التطبيق لتتبعها وحلها." : "سجل مشكلة للمشروع، وحدد التطبيق المعني إن وجد."}
               actionLabel="تسجيل أول مشكلة"
-              onAction={() => onOpenIssueModalForProject(projectId)}
+              onAction={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
             />
           ) : (
             <Card>
@@ -1391,8 +1378,21 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 variant={issue.severity === 'critical' ? 'destructive' : 'outline'}
                                 className="text-[10px] uppercase font-mono"
                               >
-                                {issue.severity}
+                                {t.issues.severities[issue.severity]}
                               </Badge>
+                              {issue.appId && (() => {
+                                const linkedApp = apps.find((a) => a.id === issue.appId);
+                                if (!linkedApp) return null;
+                                return (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium border border-primary/20 shrink-0"
+                                    title={`مرتبط بتطبيق: ${linkedApp.name}`}
+                                  >
+                                    <Smartphone className="h-2.5 w-2.5" />
+                                    <span>{linkedApp.name}</span>
+                                  </span>
+                                );
+                              })()}
                             </div>
                             {issue.description && (
                               <p className="text-[11px] text-muted-foreground mt-0.5 whitespace-pre-wrap">
@@ -1406,11 +1406,61 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           <span className="text-[10px] text-muted-foreground font-mono">
                             {formatRelativeTime(issue.createdAt)}
                           </span>
+                          <Button variant="ghost" size="icon" className={`h-7 w-7 ${issue.noteId ? 'text-primary' : 'text-muted-foreground'}`} onClick={() => setLinkingIssue(issue)} title={isRTL ? 'ربط بملاحظة' : 'Link to note'} aria-label={isRTL ? 'ربط بملاحظة' : 'Link to note'}><FileText className="h-3.5 w-3.5" /></Button>
+                          {apps.length > 0 && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                                  title={isRTL ? 'تغيير ارتباط التطبيق' : 'Reassign app'}
+                                >
+                                  <Layers className="h-3 w-3" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align={isRTL ? 'start' : 'end'} className="min-w-[170px]">
+                                <div className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase font-mono">
+                                  {isRTL ? 'ارتباط المشكلة' : 'Issue Scope'}
+                                </div>
+                                <DropdownMenuItem
+                                  onClick={async () => {
+                                    const res = await window.api.issues.update({ id: issue.id, appId: null });
+                                    if (res.success) refreshIssues(); else alert(res.error);
+                                  }}
+                                  className={`flex items-center justify-between text-xs cursor-pointer ${
+                                    !issue.appId ? 'bg-secondary font-bold text-primary' : ''
+                                  }`}
+                                >
+                                  <span>{isRTL ? 'عام على مستوى المشروع' : 'Project-wide'}</span>
+                                  {!issue.appId && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                                </DropdownMenuItem>
+                                {apps.map((a) => (
+                                  <DropdownMenuItem
+                                    key={a.id}
+                                    onClick={async () => {
+                                      const res = await window.api.issues.update({ id: issue.id, appId: a.id });
+                                      if (res.success) refreshIssues(); else alert(res.error);
+                                    }}
+                                    className={`flex items-center justify-between text-xs cursor-pointer ${
+                                      issue.appId === a.id ? 'bg-secondary font-bold text-primary' : ''
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 truncate">
+                                      <Smartphone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                      <span className="truncate">{a.name}</span>
+                                    </div>
+                                    {issue.appId === a.id && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => handleDeleteIssue(issue.id)}
-                            className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                           >
                             <Trash2 className="h-3 w-3" />
                           </Button>
@@ -1428,12 +1478,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {/* ===================== NOTES TAB ===================== */}
       {activeTab === 'notes' && (
         <div className="space-y-4 animate-in fade-in-0 duration-150">
+          {!selectedApp && (
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-foreground">
-              ملاحظات وتوثيق هذا المشروع ({notes.length})
+              ملاحظات وتوثيق: {project.name} ({notes.length})
             </h3>
             <Button
-              onClick={() => onOpenNoteModalForProject(projectId)}
+              onClick={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
               size="sm"
               className="h-7 px-3 text-[11px] gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md transition-colors"
             >
@@ -1441,21 +1492,22 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               <span>إضافة ملاحظة</span>
             </Button>
           </div>
+          )}
 
           {notes.length === 0 ? (
             <EmptyState
               icon={FileText}
               title="لا توجد ملاحظات مضافة"
-              description="دوّن الملاحظات والأفكار والتوثيق البرمجي المخصص لهذا المشروع."
+              description={selectedApp ? "دوّن ملاحظات وأفكار وتوثيق هذا التطبيق." : "دوّن ملاحظة للمشروع، واربطها بتطبيق إذا كانت تخصّه."}
               actionLabel="إضافة أول ملاحظة"
-              onAction={() => onOpenNoteModalForProject(projectId)}
+              onAction={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {notes.map((note) => (
                 <div
                   key={note.id}
-                  onClick={() => onOpenEditNoteModal && onOpenEditNoteModal(note)}
+                  onClick={() => onOpenEditNoteModal && onOpenEditNoteModal(note, selectedAppId)}
                   className="bg-card border border-border/70 hover:border-primary/50 rounded-lg p-4 cursor-pointer transition-all hover:shadow-xs group flex flex-col justify-between"
                 >
                   <div className="space-y-2">
@@ -1469,7 +1521,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           e.stopPropagation();
                           handleToggleNotePin(note.id);
                         }}
-                        className={`p-1 rounded hover:bg-secondary transition-colors ${note.isPinned ? 'text-amber-500' : 'text-muted-foreground opacity-0 group-hover:opacity-100'
+                        className={`p-1 rounded hover:bg-secondary transition-colors ${note.isPinned ? 'text-amber-500' : 'text-muted-foreground opacity-70 group-hover:opacity-100 focus-within:opacity-100'
                           }`}
                         title={note.isPinned ? 'إلغاء التثبيت' : 'تثبيت'}
                       >
@@ -1482,13 +1534,77 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   </div>
 
                   <div className="pt-3 mt-3 border-t border-border/40 flex items-center justify-between text-[10px] text-muted-foreground">
-                    <span className="font-mono">{formatRelativeTime(note.updatedAt)}</span>
+                    <div className="flex items-center gap-2">
+                      {note.appId && (() => {
+                        const linkedApp = apps.find((a) => a.id === note.appId);
+                        if (!linkedApp) return null;
+                        return (
+                          <span
+                            className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium border border-primary/20 shrink-0"
+                            title={`مرتبط بتطبيق: ${linkedApp.name}`}
+                          >
+                            <Smartphone className="h-2.5 w-2.5" />
+                            <span>{linkedApp.name}</span>
+                          </span>
+                        );
+                      })()}
+                      <span className="font-mono">{formatRelativeTime(note.updatedAt)}</span>
+                    </div>
                     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      {apps.length > 0 && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-foreground opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                              title={isRTL ? 'تغيير ارتباط التطبيق' : 'Reassign app'}
+                            >
+                              <Layers className="h-3 w-3" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align={isRTL ? 'start' : 'end'} className="min-w-[170px]">
+                            <div className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase font-mono">
+                              {isRTL ? 'ارتباط الملاحظة' : 'Note Scope'}
+                            </div>
+                            <DropdownMenuItem
+                              onClick={async () => {
+                                const res = await window.api.notes.update({ id: note.id, appId: null });
+                                if (res.success) refreshNotes(); else alert(res.error);
+                              }}
+                              className={`flex items-center justify-between text-xs cursor-pointer ${
+                                !note.appId ? 'bg-secondary font-bold text-primary' : ''
+                              }`}
+                            >
+                              <span>{isRTL ? 'عام على مستوى المشروع' : 'Project-wide'}</span>
+                              {!note.appId && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                            </DropdownMenuItem>
+                            {apps.map((a) => (
+                              <DropdownMenuItem
+                                key={a.id}
+                                onClick={async () => {
+                                  const res = await window.api.notes.update({ id: note.id, appId: a.id });
+                                  if (res.success) refreshNotes(); else alert(res.error);
+                                }}
+                                className={`flex items-center justify-between text-xs cursor-pointer ${
+                                  note.appId === a.id ? 'bg-secondary font-bold text-primary' : ''
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 truncate">
+                                  <Smartphone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                  <span className="truncate">{a.name}</span>
+                                </div>
+                                {note.appId === a.id && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
                         onClick={() => handleDeleteNote(note.id)}
-                        className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                       >
                         <Trash2 className="h-3 w-3" />
                       </Button>
@@ -1501,7 +1617,16 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         </div>
       )}
 
+      </AppDetailView>
+
+      <NewTaskModal isOpen={createForApp === 'tasks'} onClose={() => setCreateForApp(null)}
+        defaultProjectId={projectId} defaultAppId={creationAppId ?? undefined} onSuccess={() => loadData(false)} />
+      <NewIssueModal isOpen={createForApp === 'issues'} onClose={() => setCreateForApp(null)}
+        defaultProjectId={projectId} defaultAppId={creationAppId ?? undefined} onSuccess={() => loadData(false)} />
+      <NewServiceModal isOpen={createForApp === 'services'} onClose={() => setCreateForApp(null)}
+        defaultProjectId={projectId} defaultAppId={creationAppId ?? undefined} onSuccess={() => loadData(false)} />
       {/* Service Details Modal */}
+      <IssueNoteLinkModal issue={linkingIssue} onClose={() => setLinkingIssue(null)} onSuccess={refreshIssues} />
       <ServiceDetailsModal
         isOpen={isDetailsModalOpen}
         onClose={() => {

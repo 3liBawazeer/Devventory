@@ -196,6 +196,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
             return btn;
           })()}
+          {([
+            { id: 'tasks' as const, label: t.tasks.title, icon: CheckSquare },
+            { id: 'issues' as const, label: t.sidebar.issues, icon: AlertTriangle },
+            { id: 'notes' as const, label: t.sidebar.notes, icon: FileText },
+            { id: 'services' as const, label: t.services.title, icon: Server },
+          ]).map(({ id, label, icon: Icon }) => {
+            const active = currentView === id;
+            const button = <button type="button" aria-current={active ? 'page' : undefined} aria-label={label} onClick={() => onNavigate(id)}
+              className={cn('w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start', open ? 'px-2.5 gap-2.5' : 'justify-center px-0', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
+              <Icon className="h-4 w-4 shrink-0" />{open && <span className="truncate">{label}</span>}
+            </button>;
+            return open ? <React.Fragment key={id}>{button}</React.Fragment> : <Tooltip key={id}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side={isRTL ? 'left' : 'right'}>{label}</TooltipContent></Tooltip>;
+          })}
         </nav>
 
         {/* Workspace Projects List (When expanded) */}

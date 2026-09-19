@@ -30,6 +30,7 @@ const api = {
   },
   issues: {
     getAll: (projectId?: number) => ipcRenderer.invoke('issues:getAll', projectId),
+    getByNoteId: (noteId: number) => ipcRenderer.invoke('issues:getByNoteId', noteId),
     create: (input: CreateIssueInput) => ipcRenderer.invoke('issues:create', input),
     update: (input: UpdateIssueInput) => ipcRenderer.invoke('issues:update', input),
     delete: (id: number) => ipcRenderer.invoke('issues:delete', id),
@@ -73,6 +74,8 @@ const api = {
       ipcRenderer.invoke('ai:testConnection', input),
     extractTasks: (input: { noteContent: string; customPrompt?: string; provider?: string; model?: string }) =>
       ipcRenderer.invoke('ai:extractTasks', input),
+    extractIssues: (input: { noteContent: string; customPrompt?: string; provider?: string; model?: string }) =>
+      ipcRenderer.invoke('ai:extractIssues', input),
   },
 };
 

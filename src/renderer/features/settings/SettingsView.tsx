@@ -1,3 +1,4 @@
+import { PageHeader } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import {
   HardDrive,
@@ -429,25 +430,25 @@ export const SettingsView: React.FC = () => {
   ];
 
   return (
-    <div className="flex h-full w-full overflow-hidden select-none bg-background animate-in fade-in-0 duration-200">
+    <div className="flex flex-col md:flex-row h-full w-full overflow-hidden select-none bg-background animate-in fade-in-0 duration-200">
       {/* ===================== VERTICAL SETTINGS SIDEBAR ===================== */}
       <aside
         className={cn(
-          'w-56 bg-secondary/20 flex flex-col shrink-0 overflow-y-auto p-2.5 space-y-1',
+          'w-full md:w-56 bg-card flex flex-col shrink-0 overflow-y-auto p-3 space-y-1',
           isRTL ? 'border-l border-border/70' : 'border-r border-border/70'
         )}
       >
         <div className="px-2 py-2 border-b border-border/60 mb-1.5 flex items-center justify-between gap-2">
-          <h1 className="text-sm font-bold text-foreground tracking-tight">
+          <p className="text-sm font-bold text-foreground tracking-tight">
             {t.settings.title}
-          </h1>
+          </p>
           <Badge variant="outline" className="text-[10px] font-mono">
             {t.common.version}
           </Badge>
         </div>
 
         {/* Vertical Tabs List */}
-        <nav className="space-y-0.5">
+        <nav className="flex md:block overflow-x-auto md:space-y-1" aria-label={t.settings.title}>
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -455,18 +456,19 @@ export const SettingsView: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  'w-full h-8 px-2.5 rounded-lg text-start transition-all duration-200 flex items-center gap-2.5 group',
+                  'w-auto md:w-full shrink-0 h-9 px-3 rounded-lg text-start transition-all duration-200 flex items-center gap-2.5 group',
                   isActive
-                    ? 'bg-card text-foreground shadow-subtle border border-border/70 font-semibold'
+                    ? 'bg-primary/10 text-primary border border-primary/20 font-semibold'
                     : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground border border-transparent'
                 )}
               >
                 <Icon
                   className={cn(
                     'h-4 w-4 shrink-0 transition-colors',
-                    isActive ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
+                    isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
                   )}
                 />
                 <span className="text-xs truncate">{tab.label}</span>
@@ -477,7 +479,8 @@ export const SettingsView: React.FC = () => {
       </aside>
 
       {/* ===================== MAIN CONTENT AREA ===================== */}
-      <main className="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl space-y-6">
+      <main className="page-shell flex-1 overflow-y-auto">
+        <PageHeader breadcrumbs={[{ label: t.common.appName }, { label: t.settings.title, onClick: () => setActiveTab('language') }, { label: navTabs.find((tab) => tab.id === activeTab)?.label || t.settings.title }]} title={t.settings.title} description={isRTL ? 'إعدادات التطبيق والمظهر واللغة والنسخ الاحتياطي والتكاملات.' : 'Application appearance, language, backups and integrations.'} />
         {/* Notification when language changes */}
         {savedLanguageNotification && (
           <div className="p-3 rounded-xl bg-secondary/80 border border-border/80 text-foreground text-xs font-medium flex items-center gap-2 animate-in fade-in-0 duration-150 shadow-subtle">

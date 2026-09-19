@@ -17,7 +17,7 @@ export interface DashboardMetrics {
 
 export interface UpcomingRenewal {
   serviceId: number;
-  projectId: number;
+  projectId: number | null;
   projectName: string;
   serviceName: string;
   provider?: string | null;

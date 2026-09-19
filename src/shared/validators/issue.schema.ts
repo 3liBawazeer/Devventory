@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 export const createIssueSchema = z.object({
-  projectId: z.number({ required_error: 'اختر المشروع' }),
+  projectId: z.number().int().positive().nullable(),
+  appId: z.number().int().positive().nullable().optional(),
+  noteId: z.number().int().positive().nullable().optional(),
   title: z.string().min(1, 'عنوان المشكلة مطلوب').max(200),
   description: z.string().optional(),
   status: z.enum(['open', 'in_progress', 'blocked', 'resolved', 'closed']).default('open'),

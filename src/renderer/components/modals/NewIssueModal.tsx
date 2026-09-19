@@ -1,3 +1,5 @@
+import { Note } from '@shared/types/note.types';
+import { AppScopeSelect } from '../projects/AppScopeSelect';
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,7 +20,9 @@ interface NewIssueModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  defaultProjectId?: number;
+  defaultProjectId?: number | null;
+  defaultAppId?: number;
+  defaultNoteId?: number;
 }
 
 export const NewIssueModal: React.FC<NewIssueModalProps> = ({
@@ -26,8 +30,11 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
   onClose,
   onSuccess,
   defaultProjectId,
+  defaultAppId,
+  defaultNoteId,
 }) => {
   const { isRTL, t } = useLanguage();
+  const [notesList, setNotesList] = useState<Note[]>([]);
   const [projectsList, setProjectsList] = useState<any[]>([]);
 
   const {
@@ -40,7 +47,9 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
   } = useForm({
     resolver: zodResolver(createIssueSchema),
     defaultValues: {
-      projectId: defaultProjectId || undefined,
+      projectId: defaultProjectId ?? null,
+      appId: (defaultAppId ?? null) as number | null,
+      noteId: (defaultNoteId ?? null) as number | null,
       title: '',
       description: '',
       priority: 'high' as const,
@@ -53,18 +62,28 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setValue('projectId', defaultProjectId ?? null);
+      setValue('appId', defaultAppId ?? null);
+      setValue('noteId', defaultNoteId ?? null);
       window.api.projects.getAll().then((res) => {
         if (res.success && res.data) {
           setProjectsList(res.data);
           if (defaultProjectId) {
             setValue('projectId', defaultProjectId);
-          } else if (res.data.length > 0 && !selectedProjectId) {
-            setValue('projectId', res.data[0].id);
+
           }
         }
       });
     }
-  }, [isOpen, defaultProjectId]);
+  }, [isOpen, defaultProjectId, defaultAppId, defaultNoteId]);
+
+  useEffect(() => {
+    let active = true;
+    if (isOpen) window.api.notes.getAll(selectedProjectId ?? undefined).then((response) => {
+      if (active && response.success) setNotesList((response.data || []).filter((note: Note) => note.projectId === selectedProjectId));
+    });
+    return () => { active = false; };
+  }, [isOpen, selectedProjectId]);
 
   const onSubmit = async (values: any) => {
     try {
@@ -86,7 +105,7 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base font-bold text-rose-400">
+          <DialogTitle className="text-base font-bold text-foreground">
             {isRTL ? 'تسجيل مشكلة جديدة (Issue)' : 'Report Technical Issue'}
           </DialogTitle>
         </DialogHeader>
@@ -94,17 +113,18 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-xs">
           <div>
             <label className="block font-semibold mb-1">
-              {isRTL ? 'المشروع *' : 'Project *'}
+              {isRTL ? 'المشروع (اختياري)' : 'Project (optional)'}
             </label>
             <Select
               key={`issue-proj-select-${selectedProjectId}`}
-              value={selectedProjectId ? String(selectedProjectId) : undefined}
-              onValueChange={(val) => setValue('projectId', Number(val))}
+              value={selectedProjectId ? String(selectedProjectId) : 'general'}
+              onValueChange={(val) => { setValue('projectId', (val === 'general' ? null : Number(val))); setValue('appId', null); setValue('noteId', null); }}
             >
               <SelectTrigger>
                 <SelectValue placeholder={isRTL ? 'اختر المشروع...' : 'Select project...'} />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="general">{isRTL ? 'عام — بدون مشروع' : 'General — no project'}</SelectItem>
                 {projectsList.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
                     {p.name}
@@ -112,7 +132,24 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
                 ))}
               </SelectContent>
             </Select>
-            {errors.projectId && <p className="text-rose-400 mt-1">{errors.projectId.message as string}</p>}
+            {errors.projectId && <p className="text-destructive mt-1">{errors.projectId.message as string}</p>}
+          </div>
+
+          {selectedProjectId !== null && <div>
+            <AppScopeSelect projectId={selectedProjectId} value={watch('appId')}
+              onChange={(value) => setValue('appId', value)} />
+          </div>}
+
+          <div>
+            <label className="block font-semibold mb-1">{isRTL ? 'الملاحظة المرتبطة (اختياري)' : 'Linked note (optional)'}</label>
+            <Select value={watch('noteId') ? String(watch('noteId')) : 'none'} onValueChange={(value) => {
+              const note = notesList.find((item) => item.id === Number(value));
+              setValue('noteId', value === 'none' ? null : Number(value));
+              if (note) setValue('appId', note.appId ?? null);
+            }}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="none">{isRTL ? 'بدون ملاحظة' : 'No note'}</SelectItem>{notesList.map((note) => <SelectItem key={note.id} value={String(note.id)}>{note.title}</SelectItem>)}</SelectContent>
+            </Select>
           </div>
 
           <div>
@@ -123,7 +160,7 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
               {...register('title')}
               placeholder={isRTL ? 'مثال: API الدفع يرجع 500 Internal Server Error' : 'e.g. Payment webhook returns 500 status'}
             />
-            {errors.title && <p className="text-rose-400 mt-1">{errors.title.message as string}</p>}
+            {errors.title && <p className="text-destructive mt-1">{errors.title.message as string}</p>}
           </div>
 
           <div>
@@ -176,7 +213,7 @@ export const NewIssueModal: React.FC<NewIssueModalProps> = ({
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
               {t.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-rose-600 hover:bg-rose-700 text-white">
+            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {t.common.save}
             </Button>
           </DialogFooter>

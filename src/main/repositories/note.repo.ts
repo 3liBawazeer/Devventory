@@ -51,6 +51,7 @@ export class NoteRepository {
       .insert(notes)
       .values({
         projectId: input.projectId,
+        appId: input.appId,
         title: input.title,
         content: input.content,
         contentHtml: input.contentHtml,
@@ -72,6 +73,7 @@ export class NoteRepository {
     const updateValues: any = {
       updatedAt: now,
     };
+    if (input.appId !== undefined) updateValues.appId = input.appId;
     if (input.title !== undefined) updateValues.title = input.title;
     if (input.content !== undefined) updateValues.content = input.content;
     if (input.contentHtml !== undefined) updateValues.contentHtml = input.contentHtml;

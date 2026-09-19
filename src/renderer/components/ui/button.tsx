@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 border border-transparent shadow-none active:scale-[0.99]',
+  'inline-flex items-center justify-center whitespace-nowrap rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 border border-transparent shadow-none active:scale-[0.99]',
   {
     variants: {
       variant: {
@@ -12,16 +12,16 @@ const buttonVariants = cva(
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90 border-destructive/20',
         outline:
-          'border border-border bg-white dark:bg-card text-foreground hover:bg-slate-100 dark:hover:bg-accent',
+          'border border-border bg-card text-foreground hover:bg-accent',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 border-border/80',
-        ghost: 'hover:bg-slate-100 dark:hover:bg-accent hover:text-accent-foreground',
+        ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline border-0',
       },
       size: {
-        default: 'h-8 px-3.5 py-1.5',
-        sm: 'h-7 rounded-md px-2.5 text-[11px]',
-        lg: 'h-9 rounded-md px-5 text-xs',
+        default: 'h-9 gap-2 px-3.5 py-1.5',
+        sm: 'h-8 gap-1.5 rounded-lg px-3 text-xs',
+        lg: 'h-10 gap-2 rounded-lg px-5 text-sm',
         icon: 'h-8 w-8',
       },
     },

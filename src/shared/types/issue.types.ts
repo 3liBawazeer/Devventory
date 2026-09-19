@@ -4,7 +4,9 @@ export type IssueSeverity = 'low' | 'medium' | 'high' | 'critical';
 
 export interface Issue {
   id: number;
-  projectId: number;
+  projectId: number | null;
+  appId?: number | null;
+  noteId?: number | null;
   title: string;
   description?: string | null;
   status: IssueStatus;
@@ -17,7 +19,9 @@ export interface Issue {
 }
 
 export interface CreateIssueInput {
-  projectId: number;
+  projectId: number | null;
+  appId?: number | null;
+  noteId?: number | null;
   title: string;
   description?: string;
   status?: IssueStatus;

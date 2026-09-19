@@ -53,7 +53,7 @@ export class SearchService {
         title: t.title,
         subtitle: `الحالة: ${t.status} | الأولوية: ${t.priority}`,
         projectId: t.projectId,
-        projectName: projectMap.get(t.projectId),
+        projectName: t.projectId === null ? 'عام — بدون مشروع' : projectMap.get(t.projectId),
       }));
 
     // 3. Issues
@@ -70,7 +70,7 @@ export class SearchService {
         title: i.title,
         subtitle: `الحالة: ${i.status} | الخطورة: ${i.severity}`,
         projectId: i.projectId,
-        projectName: projectMap.get(i.projectId),
+        projectName: i.projectId === null ? 'عام — بدون مشروع' : projectMap.get(i.projectId),
       }));
 
     // 4. Notes
@@ -87,7 +87,7 @@ export class SearchService {
         title: n.title,
         subtitle: `النوع: ${n.noteType}`,
         projectId: n.projectId,
-        projectName: projectMap.get(n.projectId),
+        projectName: n.projectId === null ? 'عام — بدون مشروع' : projectMap.get(n.projectId),
       }));
 
     // 5. Services
@@ -105,7 +105,7 @@ export class SearchService {
         title: s.serviceName,
         subtitle: `المزود: ${s.provider || 'غير محدد'} - التكلفة: $${s.cost}/${s.billingCycle}`,
         projectId: s.projectId,
-        projectName: projectMap.get(s.projectId),
+        projectName: s.projectId === null ? 'عام — بدون مشروع' : projectMap.get(s.projectId),
         url: s.dashboardUrl || undefined,
       }));
 

@@ -1,3 +1,5 @@
+import { ExtractionInput, ExtractionKind } from '@shared/types/ai.types';
+import { buildExtractionPrompt, parseExtractionResponse } from '../services/ai-extraction';
 import { ipcMain, safeStorage } from 'electron';
 import { IpcResponse } from '@shared/types/ipc.types';
 import { getDb } from '../database/client';
@@ -327,43 +329,6 @@ async function callAI(
   throw new Error(`مزود غير مدعوم: ${provider}`);
 }
 
-function buildExtractTasksSystemPrompt() {
-  return `أنت مساعد ذكي متخصص في استخراج المهام من الملاحظات والنصوص التقنية والعامة.
-مهمتك: قراءة النص الذي يرسله المستخدم واستخراج قائمة مرتبة بالمهام القابلة للتنفيذ.
-
-قواعد مهمة:
-- استخرج فقط المهام الفعلية القابلة للتنفيذ (أفعال ملموسة).
-- لا تستخرج معلومات أو ملاحظات توثيقية.
-- رتّب المهام حسب الأولوية المنطقية.
-- أعطِ كل مهمة أولوية: urgent أو high أو medium أو low.
-- اجعل عنوان المهمة مختصراً وواضحاً (لا يتجاوز 120 حرفاً).
-- يمكنك إضافة وصف قصير للمهمة إذا لزم الأمر.
-- إذا لم تجد أي مهمة قابلة للتنفيذ، أرجع قائمة فارغة.
-
-أرجع النتيجة كائن JSON بالتنسيق التالي فقط (بدون أي نص آخر):
-{
-  "tasks": [
-    {
-      "title": "عنوان المهمة",
-      "description": "وصف اختياري للمهمة",
-      "priority": "high"
-    }
-  ]
-}`;
-}
-
-function parseTasksFromResponse(raw: string): Array<{ title: string; description?: string; priority: string }> {
-  let parsed: any;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error('لم يتمكن الذكاء الاصطناعي من إرجاع بيانات JSON صالحة.');
-    parsed = JSON.parse(match[0]);
-  }
-  return Array.isArray(parsed.tasks) ? parsed.tasks : [];
-}
-
 // ─────────────────────────────────────────────
 // Register IPC handlers
 // ─────────────────────────────────────────────
@@ -425,42 +390,44 @@ export function registerAiIpc() {
     }
   );
 
-  // Extract tasks
-  ipcMain.handle(
-    'ai:extractTasks',
-    async (
-      _event,
-      input: { noteContent: string; customPrompt?: string; provider?: string; model?: string }
-    ): Promise<IpcResponse> => {
-      try {
-        const overview = await getAiOverview();
-        let targetProvider = input.provider || overview.provider || 'deepseek';
-        let targetModel = input.model || overview.model || 'deepseek-reasoner';
+  // Both extraction flows share provider settings and return reviewable suggestions.
+  for (const kind of ['tasks', 'issues'] as ExtractionKind[]) {
+    ipcMain.handle(
+      kind === 'tasks' ? 'ai:extractTasks' : 'ai:extractIssues',
+      async (
+        _event,
+        input: ExtractionInput
+      ): Promise<IpcResponse> => {
+        try {
+          const overview = await getAiOverview();
+          let targetProvider = input.provider || overview.provider || 'deepseek';
+          let targetModel = input.model || overview.model || 'deepseek-reasoner';
 
-        let targetKey = '';
-        if (targetProvider !== 'ollama') {
-          const savedKey = await getKeyForProvider(targetProvider);
-          if (!savedKey?.apiKey) {
-            return {
-              success: false,
-              error: `لا يوجد مفتاح API محفوظ لمزود (${targetProvider}). يرجى إضافة المفتاح من الإعدادات.`,
-            };
+          let targetKey = '';
+          if (targetProvider !== 'ollama') {
+            const savedKey = await getKeyForProvider(targetProvider);
+            if (!savedKey?.apiKey) {
+              return {
+                success: false,
+                error: `لا يوجد مفتاح API محفوظ لمزود (${targetProvider}). يرجى إضافة المفتاح من الإعدادات.`,
+              };
+            }
+            targetKey = savedKey.apiKey;
+            if (!input.model) targetModel = savedKey.model || targetModel;
           }
-          targetKey = savedKey.apiKey;
-          if (!input.model) targetModel = savedKey.model || targetModel;
+
+          const systemPrompt = buildExtractionPrompt(kind);
+          const userMessage = input.customPrompt
+            ? `تعليمات إضافية: ${input.customPrompt}\n\n--- محتوى الملاحظة ---\n${input.noteContent}`
+            : `--- محتوى الملاحظة ---\n${input.noteContent}`;
+
+          const rawResponse = await callAI(targetProvider, targetKey, targetModel, systemPrompt, userMessage);
+          const items = parseExtractionResponse(rawResponse, kind);
+          return { success: true, data: items };
+        } catch (err: any) {
+          return { success: false, error: err.message || 'تعذر استخلاص العناصر' };
         }
-
-        const systemPrompt = buildExtractTasksSystemPrompt();
-        const userMessage = input.customPrompt
-          ? `تعليمات إضافية: ${input.customPrompt}\n\n--- محتوى الملاحظة ---\n${input.noteContent}`
-          : `--- محتوى الملاحظة ---\n${input.noteContent}`;
-
-        const rawResponse = await callAI(targetProvider, targetKey, targetModel, systemPrompt, userMessage);
-        const tasks = parseTasksFromResponse(rawResponse);
-        return { success: true, data: tasks };
-      } catch (err: any) {
-        return { success: false, error: err.message || 'تعذر استخراج المهام' };
       }
-    }
-  );
+    );
+  }
 }

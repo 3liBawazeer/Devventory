@@ -1,9 +1,20 @@
 import { getDb } from '../database/client';
-import { issues } from '../database/schema';
+import { issues, notes } from '../database/schema';
 import { CreateIssueInput, UpdateIssueInput } from '@shared/types/issue.types';
 import { eq, desc, ne } from 'drizzle-orm';
 
 export class IssueRepository {
+  static async getByNoteId(noteId: number) {
+    return await getDb().select().from(issues).where(eq(issues.noteId, noteId)).orderBy(desc(issues.createdAt));
+  }
+
+  private static async validateNote(noteId: number | null | undefined, projectId: number | null) {
+    if (noteId == null) return null;
+    const note = await getDb().select().from(notes).where(eq(notes.id, noteId)).get();
+    if (!note) throw new Error('الملاحظة غير موجودة');
+    if (note.projectId !== projectId) throw new Error('الملاحظة لا تنتمي إلى المشروع');
+    return note;
+  }
   static async getAll(projectId?: number) {
     const db = getDb();
     if (projectId) {
@@ -25,11 +36,14 @@ export class IssueRepository {
   static async create(input: CreateIssueInput) {
     const db = getDb();
     const now = new Date().toISOString();
+    const note = await this.validateNote(input.noteId, input.projectId);
 
     const [inserted] = await db
       .insert(issues)
       .values({
         projectId: input.projectId,
+        appId: input.appId === undefined ? note?.appId : input.appId,
+        noteId: input.noteId,
         title: input.title,
         description: input.description,
         status: input.status || 'open',
@@ -46,12 +60,17 @@ export class IssueRepository {
   static async update(input: UpdateIssueInput) {
     const db = getDb();
     const now = new Date().toISOString();
+    const existing = await this.getById(input.id);
+    if (!existing) throw new Error('المشكلة غير موجودة');
+    const note = input.noteId !== undefined ? await this.validateNote(input.noteId, existing.projectId) : null;
     const resolvedAt =
-      input.status === 'resolved' || input.status === 'closed' ? now : undefined;
+      input.status === 'resolved' || input.status === 'closed' ? now : input.status ? null : undefined;
 
     const [updated] = await db
       .update(issues)
       .set({
+        appId: input.appId === undefined ? note?.appId : input.appId,
+        noteId: input.noteId,
         title: input.title,
         description: input.description,
         status: input.status,

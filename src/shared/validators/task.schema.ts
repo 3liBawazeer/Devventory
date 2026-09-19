@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const createTaskSchema = z.object({
-  projectId: z.number({ required_error: 'اختر المشروع' }),
+  projectId: z.number().int().positive().nullable(),
+  appId: z.number().int().positive().nullable().optional(),
   noteId: z.number().optional(),
   issueId: z.number().optional(),
   title: z.string().min(1, 'عنوان المهمة مطلوب').max(200),

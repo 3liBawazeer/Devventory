@@ -5,7 +5,7 @@ export interface SearchResultItem {
   category: SearchCategory;
   title: string;
   subtitle?: string;
-  projectId?: number;
+  projectId?: number | null;
   projectName?: string;
   url?: string;
   metadata?: Record<string, any>;

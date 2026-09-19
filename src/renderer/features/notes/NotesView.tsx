@@ -1,3 +1,9 @@
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
+import { issueStatusLabel, noteTypeLabel, billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
+import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { useAppNames } from '../../hooks/useAppNames';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import { FileText, Plus, Search, Pin, Trash2, CheckSquare, Image as ImageIcon, Edit3 } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/card';
@@ -9,7 +15,7 @@ import { formatRelativeTime } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 
 interface NotesViewProps {
-  onOpenNewNoteModal: () => void;
+  onOpenNewNoteModal: (projectId?: number | null) => void;
   onOpenEditNoteModal: (note: Note) => void;
   onNavigateToProject: (projectId: number) => void;
   onConvertNoteToTask: (note: Note) => void;
@@ -21,23 +27,31 @@ export const NotesView: React.FC<NotesViewProps> = ({
   onNavigateToProject,
   onConvertNoteToTask,
 }) => {
+  const { isRTL, t } = useLanguage();
   const [notesList, setNotesList] = useState<Note[]>([]);
   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
+  const appNames = useAppNames([...projectsMap.keys()]);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchNotesData = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const [notesRes, projRes] = await Promise.all([
         window.api.notes.getAll(),
         window.api.projects.getAll(),
       ]);
+      if (!notesRes.success) throw new Error(notesRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
+      if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (notesRes.success && notesRes.data) setNotesList(notesRes.data);
       if (projRes.success && projRes.data) {
         setProjectsMap(new Map<number, string>(projRes.data.map((p: any) => [p.id, p.name] as [number, string])));
       }
-    } catch (err) {
+    } catch (err: any) {
+      setLoadError(err.message || (isRTL ? 'تعذر الاتصال بقاعدة البيانات' : 'Unable to load data'));
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -52,7 +66,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
     try {
       await window.api.notes.togglePin(id);
       fetchNotesData();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
     }
   };
@@ -61,55 +75,41 @@ export const NotesView: React.FC<NotesViewProps> = ({
     try {
       await window.api.notes.delete(id);
       fetchNotesData();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
     }
   };
 
   const filteredNotes = notesList.filter(
     (n) =>
-      n.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (n.content && n.content.toLowerCase().includes(searchQuery.toLowerCase()))
+      matchesProjectFilter(n.projectId, projectFilter) && (n.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (n.content && n.content.toLowerCase().includes(searchQuery.toLowerCase())))
   );
 
   return (
-    <div className="p-6 space-y-5 w-full animate-in fade-in-0 duration-200">
-      <div className="flex items-center justify-between">
-        <h1 className="text-base font-bold text-foreground">الملاحظات والتوثيق</h1>
-        <Button
-          onClick={onOpenNewNoteModal}
-          size="sm"
-          className="h-7 px-3 text-[11px] gap-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-md"
-        >
-          <Plus className="h-3 w-3" />
-          ملاحظة جديدة
-        </Button>
+    <div className="page-shell">
+      <PageHeader title={isRTL ? 'الملاحظات والتوثيق' : 'Notes and documentation'} description={isRTL ? 'الأفكار والقرارات والتوثيق عبر المشاريع وتطبيقاتها.' : 'Ideas, decisions and documentation across projects and applications.'} count={notesList.length}>
+        <Button onClick={() => onOpenNewNoteModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'ملاحظة جديدة' : 'New note'}</Button>
+      </PageHeader>
+      <div className="page-toolbar">
+        <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
+        <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
       </div>
 
-      <div className="relative w-64">
-        <Search className="h-3.5 w-3.5 absolute right-2.5 top-[7px] text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="بحث في الملاحظات..."
-          className="pr-8 h-7 text-[11px]"
-        />
-      </div>
-
-      {filteredNotes.length === 0 ? (
+      {isLoading ? <LoadingState /> : loadError ? <LoadError message={loadError} onRetry={fetchNotesData} /> : filteredNotes.length === 0 && (projectFilter !== 'all' || searchQuery) ? <NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); }} /> : filteredNotes.length === 0 ? (
         <EmptyState
           icon={FileText}
-          title="لا توجد ملاحظات"
-          description="دوّن أفكارك وقراراتك المعمارية في محرر الملاحظات المتقدم."
-          actionLabel="إضافة ملاحظة جديدة"
-          onAction={onOpenNewNoteModal}
+          title={isRTL ? 'لا توجد ملاحظات' : 'No notes yet'}
+          description={isRTL ? 'دوّن أفكارك وقراراتك المعمارية في محرر الملاحظات المتقدم.' : 'Document ideas and decisions in the note editor.'}
+          actionLabel={isRTL ? 'إضافة ملاحظة جديدة' : 'New note'}
+          onAction={() => onOpenNewNoteModal(projectIdForFilter(projectFilter))}
         />
       ) : (
         <Card>
-          <CardContent className="p-0">
+          <CardContent className="p-0 overflow-x-auto">
             <div className="divide-y divide-border/40">
               {filteredNotes.map((note) => {
-                const projectName = projectsMap.get(note.projectId) || 'عام';
+                const projectName = (note.projectId === null ? (isRTL ? 'عام' : 'General') : projectsMap.get(note.projectId)) || (isRTL ? 'مشروع غير معروف' : 'Unknown project');
                 return (
                   <div
                     key={note.id}
@@ -126,7 +126,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             <Pin className="h-3 w-3 text-amber-500 fill-amber-500 shrink-0" />
                           )}
                           <Badge variant="outline" className="text-[10px]">
-                            {note.noteType}
+                            {noteTypeLabel(note.noteType, isRTL)}
                           </Badge>
                           {note.images && note.images.length > 0 && (
                             <span className="inline-flex items-center gap-0.5 text-[10px] text-primary font-mono bg-primary/10 px-1.5 py-0.2 rounded">
@@ -139,23 +139,24 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           <span
                             onClick={(e) => {
                               e.stopPropagation();
-                              onNavigateToProject(note.projectId);
+                              note.projectId !== null && onNavigateToProject(note.projectId);
                             }}
-                            className="text-primary hover:underline cursor-pointer font-medium"
+                            className={note.projectId === null ? 'text-muted-foreground' : 'text-primary hover:underline cursor-pointer font-medium'}
                           >
                             {projectName}
                           </span>
+                          <EntityScopeBadge projectId={note.projectId} appId={note.appId} names={appNames} />
                           <span>•</span>
                           <span className="font-mono">{formatRelativeTime(note.createdAt)}</span>
                         </div>
                         {note.content && (
-                          <p className="text-[11px] text-muted-foreground mt-1.5 line-clamp-2 leading-relaxed font-mono">
+                          <p className="text-[11px] text-muted-foreground mt-1.5 line-clamp-2 leading-relaxed">
                             {note.content}
                           </p>
                         )}
                       </div>
                       <div
-                        className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                        className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Button

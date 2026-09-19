@@ -30,7 +30,7 @@ build/
 *.sqlite
 *.sqlite3
 *.backup
-database/
+/database/
 
 # Logs & Temp
 logs/

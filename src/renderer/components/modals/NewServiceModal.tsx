@@ -22,7 +22,8 @@ interface NewServiceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  defaultProjectId?: number;
+  defaultProjectId?: number | null;
+  defaultAppId?: number;
   serviceToEdit?: ServiceItem | null;
 }
 
@@ -31,6 +32,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
   onClose,
   onSuccess,
   defaultProjectId,
+  defaultAppId,
   serviceToEdit,
 }) => {
   const { isRTL, t } = useLanguage();
@@ -47,7 +49,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
   } = useForm<z.infer<typeof createServiceSchema>>({
     resolver: zodResolver(createServiceSchema),
     defaultValues: {
-      projectId: defaultProjectId || undefined,
+      projectId: defaultProjectId ?? null,
       appId: null,
       appIds: [],
       serviceName: '',
@@ -108,9 +110,9 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
         setValue('status', serviceToEdit.status);
       } else {
         reset({
-          projectId: defaultProjectId || undefined,
-          appId: null,
-          appIds: [],
+          projectId: defaultProjectId ?? null,
+          appId: defaultAppId ?? null,
+          appIds: defaultAppId ? [defaultAppId] : [],
           serviceName: '',
           provider: '',
           emailAccount: '',
@@ -165,7 +167,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base font-bold text-purple-400">
+          <DialogTitle className="text-base font-bold text-foreground">
             {serviceToEdit ? t.services.editService : t.services.addServiceToProject}
           </DialogTitle>
         </DialogHeader>
@@ -173,17 +175,18 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-xs">
           <div>
             <label className="block font-semibold mb-1">
-              {isRTL ? 'المشروع التابع له *' : 'Assigned Project *'}
+              {isRTL ? 'المشروع (اختياري)' : 'Project (optional)'}
             </label>
             <Select
               key={`service-proj-select-${selectedProjectId}`}
-              value={selectedProjectId ? String(selectedProjectId) : undefined}
-              onValueChange={(val) => setValue('projectId', Number(val))}
+              value={selectedProjectId ? String(selectedProjectId) : 'general'}
+              onValueChange={(val) => { setValue('projectId', (val === 'general' ? null : Number(val))); setValue('appIds', []); setValue('appId', null); }}
             >
               <SelectTrigger>
                 <SelectValue placeholder={isRTL ? 'اختر المشروع...' : 'Select project...'} />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="general">{isRTL ? 'عام — بدون مشروع' : 'General — no project'}</SelectItem>
                 {projectsList.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
                     {p.name}
@@ -191,7 +194,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
                 ))}
               </SelectContent>
             </Select>
-            {errors.projectId && <p className="text-rose-400 mt-1">{errors.projectId.message as string}</p>}
+            {errors.projectId && <p className="text-destructive mt-1">{errors.projectId.message as string}</p>}
           </div>
 
           {/* Associated Apps (Multiple selection supported) */}
@@ -203,7 +206,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
                 </label>
                 <span className="text-[10px] text-muted-foreground font-medium">
                   {(watch('appIds') || []).length === 0
-                    ? (isRTL ? 'خدمة عامة لكامل المشروع' : 'General project service')
+                    ? (isRTL ? 'للمشروع — بدون تطبيق' : 'General project service')
                     : isRTL
                     ? `${(watch('appIds') || []).length} تطبيق مرتبط`
                     : `${(watch('appIds') || []).length} linked apps`}
@@ -234,14 +237,14 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
                       }}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-purple-600/15 border-purple-500/60 text-purple-300 shadow-sm'
+                          ? 'bg-primary/10 border-primary/40 text-primary'
                           : 'bg-secondary/50 border-border/60 text-muted-foreground hover:text-foreground hover:bg-secondary'
                       }`}
                     >
                       <div
                         className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[10px] transition-colors ${
                           isSelected
-                            ? 'bg-purple-600 border-purple-600 text-white'
+                            ? 'bg-primary border-primary text-primary-foreground'
                             : 'border-muted-foreground/40 bg-transparent'
                         }`}
                       >
@@ -260,7 +263,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
             <div>
               <label className="block font-semibold mb-1">{t.services.fields.serviceName}</label>
               <Input {...register('serviceName')} placeholder={t.services.fields.serviceNamePlaceholder} />
-              {errors.serviceName && <p className="text-rose-400 mt-1">{errors.serviceName.message as string}</p>}
+              {errors.serviceName && <p className="text-destructive mt-1">{errors.serviceName.message as string}</p>}
             </div>
             <div>
               <label className="block font-semibold mb-1">{t.services.fields.provider}</label>
@@ -348,7 +351,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
               type="submit"
               size="sm"
               disabled={isSubmitting}
-              className="bg-purple-600 hover:bg-purple-700 text-white font-semibold"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
             >
               {serviceToEdit ? t.common.saveChanges : t.services.addServiceToProject}
             </Button>

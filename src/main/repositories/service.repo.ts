@@ -4,6 +4,13 @@ import { CreateServiceInput, UpdateServiceInput } from '@shared/types/service.ty
 import { eq, desc, inArray } from 'drizzle-orm';
 
 export class ServiceRepository {
+  private static async validateApps(projectId: number | null, appIds: number[]) {
+    for (const id of appIds) {
+      const app = await getDb().select().from(projectApps).where(eq(projectApps.id, id)).get();
+      if (!app || app.projectId !== projectId) throw new Error('التطبيق لا ينتمي إلى مشروع الخدمة');
+    }
+  }
+
   static async getAll(projectId?: number) {
     const db = getDb();
     const query = db
@@ -125,6 +132,7 @@ export class ServiceRepository {
   static async create(input: CreateServiceInput) {
     const db = getDb();
     const now = new Date().toISOString();
+    await this.validateApps(input.projectId, [...(input.appIds || []), ...(input.appId ? [input.appId] : [])]);
 
     const primaryAppId =
       input.appIds && input.appIds.length > 0
@@ -171,7 +179,11 @@ export class ServiceRepository {
     const db = getDb();
     const now = new Date().toISOString();
 
+    const existing = await this.getById(input.id);
+    if (!existing) throw new Error('الخدمة غير موجودة');
+    await this.validateApps(input.projectId !== undefined ? input.projectId : existing.projectId, input.appIds ?? (input.appId !== undefined ? (input.appId ? [input.appId] : []) : existing.appIds || []));
     const updateData: any = {
+      projectId: input.projectId,
       serviceName: input.serviceName,
       provider: input.provider,
       emailAccount: input.emailAccount,
@@ -199,9 +211,9 @@ export class ServiceRepository {
       .where(eq(servicesList.id, input.id))
       .returning();
 
-    if (input.appIds !== undefined) {
+    if (input.appIds !== undefined || input.appId !== undefined) {
       await db.delete(serviceApps).where(eq(serviceApps.serviceId, input.id));
-      for (const aId of input.appIds) {
+      for (const aId of input.appIds ?? (input.appId ? [input.appId] : [])) {
         await db
           .insert(serviceApps)
           .values({ serviceId: input.id, appId: aId })
@@ -240,7 +252,7 @@ export class ServiceRepository {
         upcoming.push({
           serviceId: service.id,
           projectId: service.projectId,
-          projectName: projectMap.get(service.projectId) || 'مشروع غير معروف',
+          projectName: service.projectId === null ? 'عام — بدون مشروع' : projectMap.get(service.projectId) || 'مشروع غير معروف',
           serviceName: service.serviceName,
           provider: service.provider,
           cost: service.cost,

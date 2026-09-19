@@ -28,7 +28,7 @@ export function registerTasksIpc() {
     try {
       const validated = createTaskSchema.parse(input);
       const data = await TaskRepository.create(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       await ActivityRepository.log(
         'created_task',
         `تم إنشاء مهمة جديدة "${data.title}"`,
@@ -46,7 +46,7 @@ export function registerTasksIpc() {
     try {
       const validated = updateTaskSchema.parse(input);
       const data = await TaskRepository.update(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       if (data.status === 'done') {
         await ActivityRepository.log(
           'completed_task',

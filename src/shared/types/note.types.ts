@@ -9,7 +9,8 @@ export type NoteType =
 
 export interface Note {
   id: number;
-  projectId: number;
+  projectId: number | null;
+  appId?: number | null;
   title: string;
   content?: string | null;
   contentHtml?: string | null;
@@ -22,7 +23,8 @@ export interface Note {
 }
 
 export interface CreateNoteInput {
-  projectId: number;
+  projectId: number | null;
+  appId?: number | null;
   title: string;
   content?: string;
   contentHtml?: string;

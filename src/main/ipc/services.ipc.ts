@@ -19,7 +19,7 @@ export function registerServicesIpc() {
     try {
       const validated = createServiceSchema.parse(input);
       const data = await ServiceRepository.create(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       await ActivityRepository.log(
         'added_service',
         `تمت إضافة خدمة جديدة "${data.serviceName}" ($${data.cost}/${data.billingCycle})`,
@@ -37,7 +37,7 @@ export function registerServicesIpc() {
     try {
       const validated = updateServiceSchema.parse(input);
       const data = await ServiceRepository.update(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       return { success: true, data };
     } catch (err: any) {
       return { success: false, error: err.message || 'تعذر تحديث الخدمة' };

@@ -98,7 +98,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
     }
   };
 
-  const onSubmit = async (values: any) => {
+  const onSubmit = async (values: CreateProjectInput) => {
     try {
       if (projectToEdit) {
         const res = await window.api.projects.update({
@@ -145,7 +145,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               {isRTL ? 'اسم المشروع *' : 'Project Name *'}
             </label>
             <Input {...register('name')} placeholder={isRTL ? 'مثال: متجر سندباد الإلكتروني' : 'e.g. Next.js SaaS Platform'} />
-            {errors.name && <p className="text-rose-400 mt-1">{errors.name.message as string}</p>}
+            {errors.name && <p className="text-destructive mt-1">{errors.name.message as string}</p>}
           </div>
 
           <div>
@@ -193,7 +193,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             <div>
               <label className="block font-semibold mb-1">{t.common.status}</label>
               <Select
-                defaultValue={projectToEdit?.status || 'active'}
+                value={watch('status')}
                 onValueChange={(val: any) => setValue('status', val)}
               >
                 <SelectTrigger>
@@ -211,7 +211,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             <div>
               <label className="block font-semibold mb-1">{t.common.priority}</label>
               <Select
-                defaultValue={projectToEdit?.priority || 'medium'}
+                value={watch('priority')}
                 onValueChange={(val: any) => setValue('priority', val)}
               >
                 <SelectTrigger>

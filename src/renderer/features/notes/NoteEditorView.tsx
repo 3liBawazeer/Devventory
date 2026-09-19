@@ -1,3 +1,9 @@
+import { Issue } from '@shared/types/issue.types';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs';
+import { noteTypeLabel } from '../../lib/entity-labels';
+import { PageHeader } from '../../components/common/PageLayout';
+import { AppScopeSelect } from '../../components/projects/AppScopeSelect';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -46,12 +52,13 @@ import {
   Eraser,
   Settings2,
   Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { Note, NoteType } from '@shared/types/note.types';
 import { Task } from '@shared/types/task.types';
 import { Project } from '@shared/types/project.types';
 import { ImageLightbox } from '../../components/common/ImageLightbox';
-import { AiExtractTasksModal } from '../../components/modals/AiExtractTasksModal';
+import { AiExtractItemsModal } from '../../components/modals/AiExtractItemsModal';
 import { AiSettingsModal } from '../../components/modals/AiSettingsModal';
 import { marked } from 'marked';
 
@@ -303,28 +310,38 @@ const ResizableImage = Image.extend({
 
 interface NoteEditorViewProps {
   noteToEdit?: Note | null;
-  defaultProjectId?: number;
+  defaultProjectId?: number | null;
+  defaultAppId?: number | null;
+  onScopeChange?: (scope: { projectId: number | null; appId: number | null; noteId?: number }) => void;
   onBack: () => void;
   onSuccess: () => void;
   backLabel?: string;
+  breadcrumbParentLabel?: string;
 }
 
 export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   noteToEdit,
   defaultProjectId,
+  defaultAppId,
+  onScopeChange,
   onBack,
   onSuccess,
   backLabel = 'العودة للملاحظات',
+  breadcrumbParentLabel,
 }) => {
+  const { isRTL, dir, t } = useLanguage();
+  const fieldId = React.useId();
+  const [appId, setAppId] = useState<number | null>(noteToEdit ? noteToEdit.appId ?? null : defaultAppId ?? null);
   const [currentNote, setCurrentNote] = useState<Note | null>(noteToEdit || null);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState<number>(defaultProjectId || (noteToEdit ? noteToEdit.projectId : 1));
+  const [projectId, setProjectId] = useState<number | null>(noteToEdit ? noteToEdit.projectId : defaultProjectId ?? null);
   const [title, setTitle] = useState(noteToEdit?.title || '');
   const [noteType, setNoteType] = useState<NoteType>(noteToEdit?.noteType || 'general');
   const [isPinned, setIsPinned] = useState(noteToEdit?.isPinned || false);
   const [images, setImages] = useState<string[]>(noteToEdit?.images || []);
   const [isSaving, setIsSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  useEffect(() => { onScopeChange?.({ projectId, appId, noteId: currentNote?.id }); }, [projectId, appId, currentNote?.id, onScopeChange]);
 
   useEffect(() => {
     setCurrentNote(noteToEdit || null);
@@ -343,6 +360,11 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
   // Linked tasks inside this note
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [noteIssues, setNoteIssues] = useState<Issue[]>([]);
+  const [sidebarTab, setSidebarTab] = useState<'tasks' | 'issues'>('tasks');
+  const [newIssueTitle, setNewIssueTitle] = useState('');
+  const [isAddingIssue, setIsAddingIssue] = useState(false);
+  const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [isAddingTask, setIsAddingTask] = useState(false);
   const [linkedAnchor, setLinkedAnchor] = useState<string | null>(null);
@@ -373,7 +395,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         allowBase64: true,
       }),
       Placeholder.configure({
-        placeholder: 'اكتب تفاصيل الملاحظة هنا... يدعم التنسيق الكامل والصور والقوائم والجداول والأكواد.',
+        placeholder: isRTL ? 'اكتب تفاصيل الملاحظة هنا...' : 'Write your note here...',
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -401,7 +423,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     editorProps: {
       attributes: {
         class: 'tiptap-editor-content',
-        dir: 'rtl',
+        dir,
       },
       handlePaste: (view, event) => {
         const items = event.clipboardData?.items;
@@ -437,9 +459,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     window.api.projects.getAll().then((res: any) => {
       if (res.success && res.data && res.data.length > 0) {
         setProjects(res.data);
-        if (!noteToEdit && !defaultProjectId) {
-          setProjectId(res.data[0].id);
-        }
+
       }
     });
   }, [defaultProjectId, noteToEdit]);
@@ -450,11 +470,13 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       isInitialLoadRef.current = true;
       if (noteToEdit) {
         setProjectId(noteToEdit.projectId);
+        setAppId(noteToEdit.appId ?? null);
         setTitle(noteToEdit.title || '');
         setNoteType(noteToEdit.noteType || 'general');
         setIsPinned(noteToEdit.isPinned || false);
         setImages(noteToEdit.images || []);
         loadNoteTasks(noteToEdit.id);
+        loadNoteIssues(noteToEdit.id);
 
         if (noteToEdit.contentHtml) {
           editor.commands.setContent(noteToEdit.contentHtml);
@@ -471,16 +493,20 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         setIsPinned(false);
         setImages([]);
         setTasks([]);
+        setNoteIssues([]);
         editor.commands.setContent('');
-        if (defaultProjectId) setProjectId(defaultProjectId);
+        setProjectId(defaultProjectId ?? null);
+        setAppId(defaultAppId ?? null);
         setHasUnsavedChanges(false);
       }
       setNewTaskTitle('');
+      setNewIssueTitle('');
+      setSidebarError(null);
       setTimeout(() => {
         isInitialLoadRef.current = false;
       }, 100);
     }
-  }, [noteToEdit, defaultProjectId, editor]);
+  }, [noteToEdit, defaultProjectId, defaultAppId, editor]);
 
   // Convert legacy plain text + image tags to HTML for TipTap
   const convertPlainTextToHtml = (text: string, imgs: string[]): string => {
@@ -513,6 +539,14 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     }
   };
 
+  const loadNoteIssues = async (noteId: number) => {
+    try {
+      const response = await window.api.issues.getByNoteId(noteId);
+      if (!response.success) throw new Error(response.error || 'تعذر جلب المشاكل');
+      setNoteIssues(response.data || []);
+    } catch (error: any) { setSidebarError(error.message); }
+  };
+
   // Attach Image from file dialog
   const handleSelectImage = async () => {
     try {
@@ -540,7 +574,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   }, [editor]);
 
   // Action from BubbleMenu: link selected text to a task
-  const handleCreateTaskFromSelection = () => {
+  const handleCreateTaskFromSelection = (kind: 'tasks' | 'issues' = 'tasks') => {
+    setSidebarTab(kind);
     if (!editor) return;
     const { from, to } = editor.state.selection;
     const selectedText = editor.state.doc.textBetween(from, to, ' ').trim();
@@ -603,7 +638,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   // Clean all orphaned highlights in document that don't belong to any active task
   const handleCleanOrphanedHighlights = () => {
     if (!editor) return;
-    const activeQuotes = tasks
+    const activeQuotes = [...tasks, ...noteIssues]
       .filter((t) => t.description?.startsWith('quote:'))
       .map((t) => {
         let q = t.description!.replace(/^quote:\s*/, '').trim();
@@ -640,7 +675,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
   const handleClearLinkedAnchor = () => {
     if (linkedAnchor) {
-      const otherTasksWithQuote = tasks.some((t) => t.description?.includes(linkedAnchor));
+      const otherTasksWithQuote = [...tasks, ...noteIssues].some((t) => t.description?.includes(linkedAnchor));
       if (!otherTasksWithQuote) {
         removeHighlightForText(linkedAnchor);
       }
@@ -703,13 +738,14 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   // Add a task linked to this note
   const handleAddTask = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!newTaskTitle.trim()) return;
+    if (!newTaskTitle.trim() || isSaving || isAddingTask) return;
 
     setIsAddingTask(true);
     try {
       const description = linkedAnchor ? `quote:${linkedAnchor}` : undefined;
       const res = await window.api.tasks.create({
         projectId: projectId,
+        appId,
         noteId: currentNote ? currentNote.id : undefined,
         title: newTaskTitle.trim(),
         description,
@@ -748,7 +784,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       const cleanQuote = taskToDelete.description.replace(/^quote:\s*/, '').trim();
       const otherTasksWithQuote = tasks.some(
         (t) => t.id !== taskId && t.description?.includes(cleanQuote)
-      );
+      ) || noteIssues.some((issue) => issue.description?.includes(cleanQuote));
       if (!otherTasksWithQuote) {
         removeHighlightForText(cleanQuote);
       }
@@ -761,6 +797,46 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     }
   };
 
+  const handleAddIssue = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!newIssueTitle.trim() || isAddingIssue || isSaving) return;
+    setIsAddingIssue(true);
+    setSidebarError(null);
+    try {
+      const response = await window.api.issues.create({ projectId, appId, noteId: currentNote?.id, title: newIssueTitle.trim(), description: linkedAnchor ? `quote:${linkedAnchor}` : undefined, priority: 'high', severity: 'medium', status: 'open' });
+      if (!response.success) throw new Error(response.error || 'تعذر إضافة المشكلة');
+      setNoteIssues((items) => [response.data, ...items]);
+      setNewIssueTitle('');
+      setLinkedAnchor(null);
+      onSuccess();
+    } catch (error: any) { setSidebarError(error.message); }
+    finally { setIsAddingIssue(false); }
+  };
+
+  const handleToggleIssueStatus = async (issue: Issue) => {
+    setSidebarError(null);
+    try {
+      const response = await window.api.issues.update({ id: issue.id, status: issue.status === 'resolved' || issue.status === 'closed' ? 'open' : 'resolved' });
+      if (!response.success) throw new Error(response.error || 'تعذر تحديث المشكلة');
+      setNoteIssues((items) => items.map((item) => item.id === issue.id ? response.data : item));
+      onSuccess();
+    } catch (error: any) { setSidebarError(error.message); }
+  };
+
+  const handleDeleteIssue = async (issue: Issue) => {
+    setSidebarError(null);
+    try {
+      const response = await window.api.issues.delete(issue.id);
+      if (!response.success) throw new Error(response.error || 'تعذر حذف المشكلة');
+      if (issue.description?.startsWith('quote:')) {
+        const quote = issue.description.replace(/^quote:\s*/, '');
+        if (![...tasks, ...noteIssues.filter((item) => item.id !== issue.id)].some((item) => item.description?.includes(quote))) removeHighlightForText(quote);
+      }
+      setNoteIssues((items) => items.filter((item) => item.id !== issue.id));
+      onSuccess();
+    } catch (error: any) { setSidebarError(error.message); }
+  };
+
   // Save Note (Create or Update)
   const handleSaveNote = useCallback(async () => {
     if (!title.trim()) {
@@ -769,63 +845,52 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     }
     if (!editor) return;
 
+    if (isSaving || isAddingTask || isAddingIssue) return;
     setIsSaving(true);
     try {
-      const contentHtml = editor.getHTML();
-      const contentPlain = editor.getText();
-
-      if (currentNote) {
-        const res = await window.api.notes.update({
-          id: currentNote.id,
-          title: title.trim(),
-          content: contentPlain,
-          contentHtml,
-          noteType,
-          isPinned,
-          images,
-        });
-        if (res.success) {
-          setHasUnsavedChanges(false);
-          setSaveFeedback('تم حفظ التعديلات بنجاح (⌘S)');
-          setTimeout(() => setSaveFeedback(null), 2500);
-          onSuccess();
-        } else {
-          alert(res.error || 'تعذر حفظ الملاحظة');
-        }
-      } else {
-        const res = await window.api.notes.create({
-          projectId,
-          title: title.trim(),
-          content: contentPlain,
-          contentHtml,
-          noteType,
-          isPinned,
-          images,
-        });
-        if (res.success && res.data) {
-          const createdNote = res.data;
-          setCurrentNote(createdNote);
-          for (const task of tasks) {
-            if (!task.noteId) {
-              await window.api.tasks.update({ id: task.id, noteId: createdNote.id });
-            }
-          }
-          setHasUnsavedChanges(false);
-          setSaveFeedback('تم إنشاء الملاحظة بنجاح (⌘S)');
-          setTimeout(() => setSaveFeedback(null), 2500);
-          onSuccess();
-          // Stay inside the editor so the user can continue typing!
-        } else {
-          alert(res.error || 'تعذر إنشاء الملاحظة');
+      const common = { appId, title: title.trim(), content: editor.getText(), contentHtml: editor.getHTML(), noteType, isPinned, images };
+      const response = currentNote
+        ? await window.api.notes.update({ id: currentNote.id, ...common })
+        : await window.api.notes.create({ projectId, ...common });
+      if (!response.success || !response.data) throw new Error(response.error || 'تعذر حفظ الملاحظة');
+      const savedNote = response.data as Note;
+      setCurrentNote(savedNote);
+      // Retry any unfinished links on later saves without creating another note.
+      for (const task of tasks) {
+        if (!task.noteId) {
+          const linked = await window.api.tasks.update({ id: task.id, noteId: savedNote.id });
+          if (!linked.success) throw new Error(linked.error || 'تعذر ربط المهمة بالملاحظة');
         }
       }
-    } catch (err) {
+      for (const issue of noteIssues) {
+        if (!issue.noteId) {
+          const linked = await window.api.issues.update({ id: issue.id, noteId: savedNote.id, appId: issue.appId });
+          if (!linked.success) throw new Error(linked.error || 'تعذر ربط المشكلة بالملاحظة');
+        }
+      }
+      await Promise.all([loadNoteTasks(savedNote.id), loadNoteIssues(savedNote.id)]);
+      setHasUnsavedChanges(false);
+      setSaveFeedback('تم حفظ الملاحظة بنجاح (⌘S)');
+      setTimeout(() => setSaveFeedback(null), 2500);
+      onSuccess();
+      return true;
+    } catch (err: any) {
       console.error(err);
-      alert('حدث خطأ أثناء حفظ الملاحظة');
+      setHasUnsavedChanges(true);
+      alert(err.message || 'حدث خطأ أثناء حفظ الملاحظة');
     } finally {
       setIsSaving(false);
     }
-  }, [title, editor, currentNote, projectId, noteType, isPinned, images, tasks, onSuccess]);
+  }, [title, editor, currentNote, projectId, appId, noteType, isPinned, images, tasks, noteIssues, onSuccess, isSaving, isAddingTask, isAddingIssue]);
+
+  const handleOpenAiTasks = async () => {
+    if (isSaving || isAddingTask || isAddingIssue) return;
+    if (!currentNote || hasUnsavedChanges) {
+      const saved = await handleSaveNote();
+      if (!saved) return;
+    }
+    setIsAiExtractOpen(true);
+  };
 
   // Keyboard shortcut: Cmd+S / Ctrl+S to save note
   useEffect(() => {
@@ -866,477 +931,311 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`h-7 w-7 flex items-center justify-center rounded transition-colors ${
+      className={`h-8 w-8 shrink-0 flex items-center justify-center rounded-md transition-colors ${
         isActive
           ? 'bg-primary/20 text-primary font-bold shadow-xs'
           : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
       } ${className || ''}`}
       title={btnTitle}
+      aria-label={btnTitle}
+      aria-pressed={isActive}
     >
       {children}
     </button>
   );
 
-  const ToolbarSep = () => <div className="w-px h-4 bg-border/60 mx-1" />;
-
   if (!editor) return null;
 
-  const isSaveDisabled = isSaving || (!hasUnsavedChanges && !!currentNote) || !title.trim();
+  const sidebarItems: (Task | Issue)[] = sidebarTab === 'tasks' ? tasks : noteIssues;
+  const sidebarCompleted = sidebarTab === 'tasks' ? completedTasksCount : noteIssues.filter((issue) => issue.status === 'resolved' || issue.status === 'closed').length;
+  const draftTitle = sidebarTab === 'tasks' ? newTaskTitle : newIssueTitle;
+  const addingItem = sidebarTab === 'tasks' ? isAddingTask : isAddingIssue;
+  const isSaveDisabled = isSaving || isAddingTask || isAddingIssue || (!hasUnsavedChanges && !!currentNote) || !title.trim();
 
   return (
-    <div className="h-full flex flex-col bg-background text-foreground animate-in fade-in-0 duration-200 select-none overflow-hidden">
-      {/* Top Header Bar */}
-      <div className="h-12 px-4 border-b border-border/60 flex items-center justify-between gap-3 shrink-0 bg-card/60 backdrop-blur-sm sticky top-0 z-20">
-        {/* Right side in RTL: Back button + Selectors */}
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
-          {/* Back Button */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            className="h-8 px-2.5 text-xs font-semibold gap-1.5 text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors shrink-0"
-          >
-            <ArrowRight className="h-4 w-4" />
-            <span>{backLabel}</span>
+    <div dir={dir} className="note-editor h-full min-h-0 min-w-0 flex flex-col bg-background text-foreground animate-in fade-in-0 duration-200 select-none overflow-hidden">
+      <div className="shrink-0 border-b border-border bg-card px-4 py-3 md:px-6">
+        <PageHeader title={title || (isRTL ? 'ملاحظة جديدة' : 'New note')}
+          titleContent={viewMode === 'edit' ? <input id={`${fieldId}-title`} type="text" aria-label={isRTL ? 'عنوان الملاحظة' : 'Note title'} value={title}
+            onChange={(event) => { setTitle(event.target.value); setHasUnsavedChanges(true); }}
+            placeholder={isRTL ? 'عنوان الملاحظة...' : 'Note title...'}
+            className="block w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 py-1 page-title text-start placeholder:text-muted-foreground/50 focus:border-input focus:outline-none focus:ring-2 focus:ring-ring/20" autoFocus /> : undefined}
+          breadcrumbs={[
+            { label: t.common.appName },
+            { label: breadcrumbParentLabel || projects.find((project) => project.id === projectId)?.name || t.sidebar.notes, onClick: onBack },
+            { label: title || (isRTL ? 'ملاحظة جديدة' : 'New note') },
+          ]}>
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
+            <ArrowRight className={`h-4 w-4 ${isRTL ? '' : 'rotate-180'}`} />
+            {backLabel}
           </Button>
-
-          <div className="w-px h-4 bg-border/60 mx-1" />
-
-          {/* Project Picker */}
-          <div className="w-48 shrink-0">
-            <Select
-              value={String(projectId)}
-              onValueChange={(val) => {
-                setProjectId(Number(val));
-                setHasUnsavedChanges(true);
-              }}
-            >
-              <SelectTrigger className="h-7 text-xs font-semibold bg-background border-border/60">
-                <SelectValue placeholder="اختر المشروع" />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)} className="text-xs">
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Note Type Picker */}
-          <div className="w-40 shrink-0">
-            <Select
-              value={noteType}
-              onValueChange={(val: any) => {
-                setNoteType(val);
-                setHasUnsavedChanges(true);
-              }}
-            >
-              <SelectTrigger className="h-7 text-xs bg-background border-border/60 font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="general">عام (General)</SelectItem>
-                <SelectItem value="idea">فكرة (Idea)</SelectItem>
-                <SelectItem value="documentation">توثيق (Docs)</SelectItem>
-                <SelectItem value="decision">قرار معماري (Decision)</SelectItem>
-                <SelectItem value="debug">تصحيح (Debug)</SelectItem>
-                <SelectItem value="meeting">اجتماع (Meeting)</SelectItem>
-                <SelectItem value="deployment">نشر (Deployment)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Pin Toggle */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setIsPinned(!isPinned);
-              setHasUnsavedChanges(true);
-            }}
-            className={`h-7 px-2.5 text-xs gap-1.5 rounded-md ${
-              isPinned
-                ? 'text-amber-500 bg-amber-500/10 font-bold border border-amber-500/30'
-                : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
-            }`}
-            title="تثبيت الملاحظة"
-          >
-            <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-amber-500' : ''}`} />
-            <span>{isPinned ? 'مثبتة' : 'تثبيت'}</span>
+          <Button type="button" size="sm" disabled={isSaveDisabled} onClick={handleSaveNote} title={isRTL ? 'حفظ (⌘S / Ctrl+S)' : 'Save (⌘S / Ctrl+S)'}>
+            {isSaving ? <span className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <Save className="h-4 w-4" />}
+            {isSaving ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : (isRTL ? 'حفظ الملاحظة' : 'Save note')}
           </Button>
-        </div>
-
-        {/* Left side in RTL: View Toggle + Image Insert + Save + Feedback */}
-        <div className="flex items-center gap-2 shrink-0">
-          {saveFeedback && (
-            <span className="text-xs text-emerald-500 font-semibold flex items-center gap-1 animate-in fade-in-0">
-              <Check className="h-3.5 w-3.5" />
-              {saveFeedback}
-            </span>
-          )}
-
-          {/* View Mode Toggle */}
-          <div className="flex items-center bg-secondary/60 rounded-lg p-0.5 border border-border/40">
-            <button
-              type="button"
-              onClick={() => setViewMode('edit')}
-              disabled={!hasUnsavedChanges && !!currentNote && viewMode === 'preview'  ? false : viewMode === 'edit'}
-              className={`h-7 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 transition-all duration-200 ${
-                viewMode === 'edit'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : !hasUnsavedChanges && !!currentNote
-                    ? 'text-muted-foreground hover:text-foreground hover:bg-secondary/80 cursor-pointer'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
-              }`}
-              title="وضع التعديل"
-            >
-              <PenLine className="h-3.5 w-3.5" />
-              <span>تعديل</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('preview')}
-              disabled={viewMode === 'preview'}
-              className={`h-7 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 transition-all duration-200 ${
-                viewMode === 'preview'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
-              }`}
-              title="وضع العرض الاحترافي"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              <span>عرض</span>
-            </button>
-          </div>
-
-          <div className="w-px h-5 bg-border/60" />
-
-          {/* AI Extract Tasks Button */}
-          {currentNote && (
-            <>
-              <button
-                type="button"
-                onClick={() => setIsAiExtractOpen(true)}
-                className="h-8 px-3 text-[11px] font-semibold rounded-md flex items-center gap-1.5 bg-purple-600/90 hover:bg-purple-600 text-white transition-all shadow-sm border border-purple-500/30"
-                title="استخراج مهام من الملاحظة بالذكاء الاصطناعي"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>مهام ذكية</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsAiSettingsOpen(true)}
-                className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
-                title="إعدادات الذكاء الاصطناعي"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
-
-          <div className="w-px h-5 bg-border/60" />
-
-          {/* Insert Image Button */}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleSelectImage}
-            disabled={viewMode === 'preview'}
-            className={`h-8 px-3 text-xs gap-1.5 border-border/60 hover:bg-secondary rounded-md ${
-              viewMode === 'preview' ? 'opacity-40 cursor-not-allowed' : ''
-            }`}
-            title="إدراج صورة من الجهاز"
-          >
-            <ImageIcon className="h-3.5 w-3.5 text-primary" />
-            <span>إدراج صورة</span>
-          </Button>
-
-          {/* Save Button */}
-          <Button
-            type="button"
-            size="sm"
-            disabled={isSaveDisabled}
-            onClick={handleSaveNote}
-            className={`h-8 px-4 text-xs font-semibold rounded-md gap-1.5 transition-all shadow-sm ${
-              !hasUnsavedChanges && !!currentNote
-                ? 'bg-secondary text-muted-foreground opacity-70 cursor-default border border-border/60'
-                : 'bg-primary hover:bg-primary/90 text-primary-foreground'
-            }`}
-            title={
-              !hasUnsavedChanges && !!currentNote
-                ? 'جميع التعديلات محفوظة (⌘S)'
-                : 'حفظ التعديلات (⌘S)'
-            }
-          >
-            {!hasUnsavedChanges && !!currentNote ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
-                <span>تم الحفظ</span>
-              </>
-            ) : isSaving ? (
-              <>
-                <span className="h-3.5 w-3.5 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                <span>جاري الحفظ...</span>
-              </>
-            ) : (
-              <>
-                <Save className="h-3.5 w-3.5" />
-                <span>{currentNote ? 'حفظ التعديلات (⌘S)' : 'حفظ الملاحظة (⌘S)'}</span>
-              </>
-            )}
-          </Button>
-        </div>
+        </PageHeader>
       </div>
 
+      <section className={`note-editor-details grid grid-cols-1 sm:grid-cols-2 ${projectId !== null ? 'lg:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_minmax(0,10rem)_auto]' : 'lg:grid-cols-[minmax(0,12rem)_minmax(0,10rem)_auto]'} gap-2.5 px-4 py-2 md:px-6 border-b border-border bg-muted/10 shrink-0`} aria-label={isRTL ? 'بيانات الملاحظة' : 'Note details'}>
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={`${fieldId}-project`} className="block text-[11px] font-semibold text-muted-foreground">{isRTL ? 'المشروع' : 'Project'}</label>
+          <Select disabled={!!currentNote || tasks.length > 0 || noteIssues.length > 0} value={projectId === null ? 'general' : String(projectId)} onValueChange={(value) => { setProjectId(value === 'general' ? null : Number(value)); setAppId(null); setHasUnsavedChanges(true); }}>
+            <SelectTrigger id={`${fieldId}-project`}><SelectValue placeholder={isRTL ? 'اختر المشروع' : 'Choose project'} /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="general">{isRTL ? 'عام — بدون مشروع' : 'General — no project'}</SelectItem>
+              {projects.map((project) => <SelectItem key={project.id} value={String(project.id)}>{project.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        {projectId !== null && <div className="min-w-0 space-y-1">
+          <p className="text-[11px] font-semibold text-muted-foreground">{isRTL ? 'التطبيق' : 'Application'}</p>
+          <AppScopeSelect projectId={projectId} value={appId} onChange={(value) => { setAppId(value); setHasUnsavedChanges(true); }} />
+        </div>}
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={`${fieldId}-type`} className="block text-[11px] font-semibold text-muted-foreground">{isRTL ? 'نوع الملاحظة' : 'Note type'}</label>
+          <Select value={noteType} onValueChange={(value) => { setNoteType(value as NoteType); setHasUnsavedChanges(true); }}>
+            <SelectTrigger id={`${fieldId}-type`}><SelectValue /></SelectTrigger>
+            <SelectContent>{(['general', 'idea', 'documentation', 'decision', 'debug', 'meeting', 'deployment'] as NoteType[]).map((type) => <SelectItem key={type} value={type}>{noteTypeLabel(type, isRTL)}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        <Button type="button" variant="outline" size="sm" aria-pressed={isPinned} onClick={() => { setIsPinned(!isPinned); setHasUnsavedChanges(true); }} className={`w-fit h-[30px] self-end text-[11px] ${isPinned ? 'border-amber-500/30 bg-amber-500/10 text-amber-500' : ''}`}>
+          <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />{isRTL ? (isPinned ? 'الملاحظة مثبتة' : 'تثبيت الملاحظة') : (isPinned ? 'Note pinned' : 'Pin note')}
+        </Button>
+      </section>
+
       {/* Main Workspace Body */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left/Main Column: Title + Toolbar + TipTap Canvas */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-background">
-          {/* Note Title */}
-          <div className="px-8 pt-4 pb-2 shrink-0 bg-background/50">
-            {viewMode === 'edit' ? (
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="عنوان الملاحظة..."
-                className="w-full text-2xl font-black bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground/40 text-right dir-rtl tracking-tight"
-                autoFocus
-              />
-            ) : (
-              <h1 className="w-full text-2xl font-black text-foreground text-right dir-rtl tracking-tight">
-                {title || 'بدون عنوان'}
-              </h1>
-            )}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+        {/* Note content and formatting */}
+        <div className="flex-1 min-w-0 min-h-[65vh] lg:min-h-0 flex flex-col overflow-hidden bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-6 py-2 shrink-0">
+            <span className="text-xs font-semibold text-muted-foreground">{isRTL ? 'المحتوى' : 'Content'}</span>
+            <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={isRTL ? 'طريقة عرض الملاحظة' : 'Note view'} className="filter-tabs">
+              <button type="button" onClick={() => setViewMode('edit')} aria-pressed={viewMode === 'edit'} className={`filter-tab flex items-center gap-1.5 ${viewMode === 'edit' ? 'filter-tab-active' : ''}`}><PenLine className="h-3.5 w-3.5" />{isRTL ? 'كتابة' : 'Write'}</button>
+              <button type="button" onClick={() => setViewMode('preview')} aria-pressed={viewMode === 'preview'} className={`filter-tab flex items-center gap-1.5 ${viewMode === 'preview' ? 'filter-tab-active' : ''}`}><Eye className="h-3.5 w-3.5" />{isRTL ? 'معاينة' : 'Preview'}</button>
+            </div>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-[11px]" disabled={isSaving || isAddingTask || isAddingIssue} onClick={handleOpenAiTasks}>
+                <Sparkles className="h-3.5 w-3.5 text-primary" />{isRTL ? (sidebarTab === 'tasks' ? 'استخلاص المهام' : 'استخلاص المشاكل') : (sidebarTab === 'tasks' ? 'Extract tasks' : 'Extract issues')}
+              </Button>
+              <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setIsAiSettingsOpen(true)} title={isRTL ? 'إعدادات الذكاء الاصطناعي' : 'AI settings'} aria-label={isRTL ? 'إعدادات الذكاء الاصطناعي' : 'AI settings'}><Settings2 className="h-3.5 w-3.5" /></Button>
+            </div>
           </div>
 
           {viewMode === 'edit' ? (
             <>
               {/* Rich Text Formatting Toolbar */}
-              <div className="h-9 px-6 border-y border-border/40 bg-card/40 flex items-center justify-between shrink-0 select-none overflow-x-auto gap-0.5">
-                <div className="flex items-center gap-0.5">
-                  {/* Undo / Redo */}
-                  <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="تراجع (Undo)">
-                    <Undo2 className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} title="إعادة (Redo)">
-                    <Redo2 className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-
-                  <ToolbarSep />
-
-                  {/* Text formatting */}
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleBold().run()}
-                    isActive={editor.isActive('bold')}
-                    title="خط عريض (Bold) - **نص**"
-                  >
-                    <Bold className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleItalic().run()}
-                    isActive={editor.isActive('italic')}
-                    title="خط مائل (Italic) - *نص*"
-                  >
-                    <Italic className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleUnderline().run()}
-                    isActive={editor.isActive('underline')}
-                    title="خط تحتي (Underline)"
-                  >
-                    <UnderlineIcon className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleStrike().run()}
-                    isActive={editor.isActive('strike')}
-                    title="خط يتوسطه خط (Strikethrough)"
-                  >
-                    <Strikethrough className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleHighlight().run()}
-                    isActive={editor.isActive('highlight')}
-                    title="تظليل مميز (Highlight)"
-                  >
-                    <Highlighter className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-
-                  <ToolbarSep />
-
-                  {/* Headings */}
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-                    isActive={editor.isActive('heading', { level: 1 })}
-                    title="عنوان رئيسي (H1)"
-                  >
-                    <Heading1 className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                    isActive={editor.isActive('heading', { level: 2 })}
-                    title="عنوان فرعي (H2)"
-                  >
-                    <Heading2 className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                    isActive={editor.isActive('heading', { level: 3 })}
-                    title="عنوان فرعي أصغر (H3)"
-                  >
-                    <Heading3 className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-
-                  <ToolbarSep />
-
-                  {/* Lists */}
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleBulletList().run()}
-                    isActive={editor.isActive('bulletList')}
-                    title="قائمة نقطية"
-                  >
-                    <List className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleOrderedList().run()}
-                    isActive={editor.isActive('orderedList')}
-                    title="قائمة رقمية"
-                  >
-                    <ListOrdered className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleTaskList().run()}
-                    isActive={editor.isActive('taskList')}
-                    title="قائمة مهام تفاعلية"
-                  >
-                    <CheckSquare className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-
-                  <ToolbarSep />
-
-                  {/* Code & Quote */}
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleCode().run()}
-                    isActive={editor.isActive('code')}
-                    title="كود مضمن (`inline`)"
-                  >
-                    <Code className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-                    isActive={editor.isActive('codeBlock')}
-                    title="كتلة كود برمجية (Code Block)"
-                  >
-                    <span className="font-mono text-[11px] font-bold">&lt;/&gt;</span>
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                    isActive={editor.isActive('blockquote')}
-                    title="اقتباس (Quote)"
-                  >
-                    <Quote className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().setHorizontalRule().run()}
-                    title="فاصل أفقي (Divider)"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-
-                  <ToolbarSep />
-
-                  {/* Link */}
-                  <ToolbarBtn
-                    onClick={handleAddLink}
-                    isActive={editor.isActive('link')}
-                    title="إدراج أو تعديل رابط"
-                  >
-                    <LinkIcon className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-
-                  <ToolbarSep />
-
-                  {/* Table */}
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-                    title="إدراج جدول (3×3)"
-                  >
-                    <Table2 className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  {editor.isActive('table') && (
-                    <>
-                      <ToolbarBtn
-                        onClick={() => editor.chain().focus().addRowAfter().run()}
-                        title="إضافة صف"
-                      >
-                        <Rows3 className="h-3.5 w-3.5" />
-                      </ToolbarBtn>
-                      <ToolbarBtn
-                        onClick={() => editor.chain().focus().addColumnAfter().run()}
-                        title="إضافة عمود"
-                      >
-                        <Columns3 className="h-3.5 w-3.5" />
-                      </ToolbarBtn>
-                      <ToolbarBtn
-                        onClick={() => editor.chain().focus().mergeCells().run()}
-                        title="دمج الخلايا"
-                      >
-                        <Merge className="h-3.5 w-3.5" />
-                      </ToolbarBtn>
-                      <ToolbarBtn
-                        onClick={() => editor.chain().focus().splitCell().run()}
-                        title="تقسيم الخلية"
-                      >
-                        <Split className="h-3.5 w-3.5" />
-                      </ToolbarBtn>
-                      <ToolbarBtn
-                        onClick={() => editor.chain().focus().deleteTable().run()}
-                        title="حذف الجدول"
-                        className="text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </ToolbarBtn>
-                    </>
-                  )}
-
-                  <ToolbarSep />
-
-                  {/* Text Alignment */}
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().setTextAlign('right').run()}
-                    isActive={editor.isActive({ textAlign: 'right' })}
-                    title="محاذاة لليمين"
-                  >
-                    <AlignRight className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().setTextAlign('center').run()}
-                    isActive={editor.isActive({ textAlign: 'center' })}
-                    title="محاذاة للوسط"
-                  >
-                    <AlignCenter className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
-                  <ToolbarBtn
-                    onClick={() => editor.chain().focus().setTextAlign('left').run()}
-                    isActive={editor.isActive({ textAlign: 'left' })}
-                    title="محاذاة لليسار"
-                  >
-                    <AlignLeft className="h-3.5 w-3.5" />
-                  </ToolbarBtn>
+              <div className="px-3 md:px-5 py-1.5 border-y border-border bg-muted/20 shrink-0 select-none overflow-x-auto">
+                <div className="flex w-max min-w-full items-center gap-1">
+                  <div role="group" aria-label={isRTL ? 'التراجع والإعادة' : 'Undo and redo'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Undo / Redo */}
+                    <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="تراجع (Undo)">
+                      <Undo2 className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} title="إعادة (Redo)">
+                      <Redo2 className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'تنسيق النص' : 'Text formatting'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Text formatting */}
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleBold().run()}
+                      isActive={editor.isActive('bold')}
+                      title="خط عريض (Bold) - **نص**"
+                    >
+                      <Bold className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleItalic().run()}
+                      isActive={editor.isActive('italic')}
+                      title="خط مائل (Italic) - *نص*"
+                    >
+                      <Italic className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleUnderline().run()}
+                      isActive={editor.isActive('underline')}
+                      title="خط تحتي (Underline)"
+                    >
+                      <UnderlineIcon className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleStrike().run()}
+                      isActive={editor.isActive('strike')}
+                      title="خط يتوسطه خط (Strikethrough)"
+                    >
+                      <Strikethrough className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleHighlight().run()}
+                      isActive={editor.isActive('highlight')}
+                      title="تظليل مميز (Highlight)"
+                    >
+                      <Highlighter className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'العناوين' : 'Headings'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Headings */}
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                      isActive={editor.isActive('heading', { level: 1 })}
+                      title="عنوان رئيسي (H1)"
+                    >
+                      <Heading1 className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                      isActive={editor.isActive('heading', { level: 2 })}
+                      title="عنوان فرعي (H2)"
+                    >
+                      <Heading2 className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+                      isActive={editor.isActive('heading', { level: 3 })}
+                      title="عنوان فرعي أصغر (H3)"
+                    >
+                      <Heading3 className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'القوائم' : 'Lists'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Lists */}
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleBulletList().run()}
+                      isActive={editor.isActive('bulletList')}
+                      title="قائمة نقطية"
+                    >
+                      <List className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleOrderedList().run()}
+                      isActive={editor.isActive('orderedList')}
+                      title="قائمة رقمية"
+                    >
+                      <ListOrdered className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleTaskList().run()}
+                      isActive={editor.isActive('taskList')}
+                      title="قائمة مهام تفاعلية"
+                    >
+                      <CheckSquare className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'الكود والاقتباس' : 'Code and quote'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Code & Quote */}
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleCode().run()}
+                      isActive={editor.isActive('code')}
+                      title="كود مضمن (`inline`)"
+                    >
+                      <Code className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+                      isActive={editor.isActive('codeBlock')}
+                      title="كتلة كود برمجية (Code Block)"
+                    >
+                      <span className="font-mono text-[11px] font-bold">&lt;/&gt;</span>
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                      isActive={editor.isActive('blockquote')}
+                      title="اقتباس (Quote)"
+                    >
+                      <Quote className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().setHorizontalRule().run()}
+                      title="فاصل أفقي (Divider)"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'الصور والروابط' : 'Images and links'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Attachments and links */}
+                    <ToolbarBtn onClick={handleSelectImage} title={isRTL ? 'إدراج صورة' : 'Insert image'}><ImageIcon className="h-3.5 w-3.5" /></ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={handleAddLink}
+                      isActive={editor.isActive('link')}
+                      title="إدراج أو تعديل رابط"
+                    >
+                      <LinkIcon className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'الجداول' : 'Tables'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Table */}
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+                      title="إدراج جدول (3×3)"
+                    >
+                      <Table2 className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    {editor.isActive('table') && (
+                      <>
+                        <ToolbarBtn
+                          onClick={() => editor.chain().focus().addRowAfter().run()}
+                          title="إضافة صف"
+                        >
+                          <Rows3 className="h-3.5 w-3.5" />
+                        </ToolbarBtn>
+                        <ToolbarBtn
+                          onClick={() => editor.chain().focus().addColumnAfter().run()}
+                          title="إضافة عمود"
+                        >
+                          <Columns3 className="h-3.5 w-3.5" />
+                        </ToolbarBtn>
+                        <ToolbarBtn
+                          onClick={() => editor.chain().focus().mergeCells().run()}
+                          title="دمج الخلايا"
+                        >
+                          <Merge className="h-3.5 w-3.5" />
+                        </ToolbarBtn>
+                        <ToolbarBtn
+                          onClick={() => editor.chain().focus().splitCell().run()}
+                          title="تقسيم الخلية"
+                        >
+                          <Split className="h-3.5 w-3.5" />
+                        </ToolbarBtn>
+                        <ToolbarBtn
+                          onClick={() => editor.chain().focus().deleteTable().run()}
+                          title="حذف الجدول"
+                          className="text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </ToolbarBtn>
+                      </>
+                    )}
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'المحاذاة' : 'Alignment'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    {/* Text Alignment */}
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().setTextAlign('right').run()}
+                      isActive={editor.isActive({ textAlign: 'right' })}
+                      title="محاذاة لليمين"
+                    >
+                      <AlignRight className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().setTextAlign('center').run()}
+                      isActive={editor.isActive({ textAlign: 'center' })}
+                      title="محاذاة للوسط"
+                    >
+                      <AlignCenter className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                    <ToolbarBtn
+                      onClick={() => editor.chain().focus().setTextAlign('left').run()}
+                      isActive={editor.isActive({ textAlign: 'left' })}
+                      title="محاذاة لليسار"
+                    >
+                      <AlignLeft className="h-3.5 w-3.5" />
+                    </ToolbarBtn>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mr-2">
-                  <span className="bg-secondary/60 px-1.5 py-0.5 rounded">WYSIWYG Markdown</span>
-                </div>
               </div>
 
               {/* TipTap Editor Scrollable Canvas */}
-              <div className="flex-1 overflow-y-auto px-8 py-4 relative">
+              <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-5 relative select-text">
                 {editor && (
                   <BubbleMenu
                     editor={editor}
@@ -1348,13 +1247,15 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                     <div className="flex items-center gap-1.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-xl rounded-lg p-1.5 text-xs animate-in fade-in-0 zoom-in-95 duration-150">
                       <button
                         type="button"
-                        onClick={handleCreateTaskFromSelection}
+                        onClick={() => handleCreateTaskFromSelection('tasks')}
                         className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-all shadow-xs cursor-pointer active:scale-95 text-[11px]"
                         title="إضافة مهمة مرتبطة بهذا النص المحدد"
                       >
                         <ListTodo className="h-3.5 w-3.5" />
                         <span>+ مهمة لهذا السطر / الكلمة</span>
                       </button>
+
+                      <button type="button" onClick={() => handleCreateTaskFromSelection('issues')} className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-secondary hover:bg-secondary/80 text-foreground text-[11px]" title={isRTL ? 'إضافة مشكلة مرتبطة بالنص المحدد' : 'Add issue linked to selected text'}><AlertTriangle className="h-3.5 w-3.5" />{isRTL ? 'مشكلة لهذا النص' : 'Issue for this text'}</button>
 
                       {editor.isActive('highlight') && (
                         <button
@@ -1373,19 +1274,14 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                     </div>
                   </BubbleMenu>
                 )}
-                <EditorContent editor={editor} className="w-full min-h-[500px]" />
+                <EditorContent editor={editor} className="w-full min-h-[320px] max-w-4xl mx-auto" />
               </div>
             </>
           ) : (
             /* Preview Mode — Beautiful Rendered Content */
             <div className="flex-1 overflow-y-auto">
-              {/* Preview Banner */}
-              <div className="px-8 py-2 bg-gradient-to-l from-primary/5 via-primary/10 to-transparent border-b border-primary/10 flex items-center gap-2">
-                <Eye className="h-3.5 w-3.5 text-primary" />
-                <span className="text-[11px] font-semibold text-primary">وضع العرض الاحترافي</span>
-                <span className="text-[10px] text-muted-foreground">— اضغط "تعديل" للعودة للتحرير</span>
-              </div>
-              <div className="px-8 py-6">
+              {/* Note content preview */}
+              <div className="px-4 md:px-6 py-5 max-w-4xl mx-auto select-text">
                 <div
                   className="note-preview-content"
                   dangerouslySetInnerHTML={{
@@ -1406,180 +1302,162 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             </div>
           )}
 
-          {/* Bottom Status Bar */}
-          <div className="h-8 px-6 border-t border-border/40 bg-card/60 flex items-center justify-between text-[11px] text-muted-foreground font-mono shrink-0">
-            <div className="flex items-center gap-4">
-              <span>{wordCount} كلمة</span>
-              <span>{charCount} حرف</span>
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                viewMode === 'preview'
-                  ? 'bg-primary/10 text-primary'
-                  : 'bg-secondary/60 text-muted-foreground'
-              }`}>
-                {viewMode === 'preview' ? '👁 عرض' : '✏️ تعديل'}
-              </span>
-              {images.length > 0 && (
-                <div className="flex items-center gap-1.5 mr-2">
-                  <span className="text-primary font-bold">{images.length} صورة:</span>
-                  {images.map((imgUrl, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setActiveLightboxImg({ url: imgUrl, title: `صورة #${i + 1}` })}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-secondary hover:bg-primary/10 hover:text-primary text-[10px] border border-border/40 transition-colors"
-                      title="معاينة الصورة بالحجم الكامل"
-                    >
-                      <ImageIcon className="h-2.5 w-2.5" />
-                      <span>#{i + 1}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="text-[10px] opacity-75 hidden sm:block">
-              {viewMode === 'preview'
-                ? 'وضع القراءة — المحتوى معروض بشكل احترافي'
-                : 'نقر مزدوج على أي صورة لتكبيرها | أزرار التحكم بالحجم تظهر فوق الصورة'
-              }
-            </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 md:px-6 py-2 border-t border-border bg-muted/20 text-[11px] text-muted-foreground shrink-0">
+            <span>{wordCount} {isRTL ? 'كلمة' : 'words'}</span>
+            <span>{charCount} {isRTL ? 'حرف' : 'characters'}</span>
+            {images.length > 0 && <span>{images.length} {isRTL ? 'صورة' : 'images'}</span>}
+            <span role="status" aria-live="polite" className="ms-auto">
+              {saveFeedback || (isSaving ? (isRTL ? 'جاري الحفظ...' : 'Saving...') : hasUnsavedChanges || !currentNote ? (isRTL ? 'تغييرات غير محفوظة' : 'Unsaved changes') : (isRTL ? 'محفوظة' : 'Saved'))}
+            </span>
           </div>
         </div>
 
-        {/* Right Sidebar: Linked Tasks & Notes Metadata */}
-        <aside className="w-80 border-r border-border/60 bg-card flex flex-col justify-between shrink-0 select-none">
-          <div className="flex-1 flex flex-col overflow-hidden">
-            {/* Tasks Header */}
-            <div className="p-3 border-b border-border/40 flex items-center justify-between bg-secondary/30">
-              <div className="flex items-center gap-2">
-                <ListTodo className="h-4 w-4 text-primary" />
-                <span className="text-xs font-bold text-foreground">مهام الملاحظة</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleCleanOrphanedHighlights}
-                  className="p-1 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
-                  title="مسح التظليلات الصفراء للنصوص التي حُذفت مهامها"
-                >
-                  <Eraser className="h-3.5 w-3.5" />
-                </button>
-                <Badge variant="secondary" className="text-[10px] font-mono">
-                  {completedTasksCount}/{tasks.length}
-                </Badge>
-              </div>
-            </div>
-
-            {/* Add Task Input */}
-            <form onSubmit={handleAddTask} className="p-3 border-b border-border/40 space-y-2 bg-secondary/10">
-              {linkedAnchor && (
-                <div className="flex items-center justify-between gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-500 px-2 py-1 rounded text-[11px] font-mono animate-in fade-in-0 duration-150">
-                  <div className="flex items-center gap-1.5 truncate">
-                    <Pin className="h-3 w-3 shrink-0" />
-                    <span className="truncate">مرتبط: "{linkedAnchor}"</span>
-                  </div>
+        {/* Linked tasks and note actions */}
+        <aside className="w-full lg:w-72 border-t lg:border-t-0 lg:border-s border-border bg-muted/20 flex flex-col shrink-0 select-none lg:overflow-y-auto">
+          <Tabs value={sidebarTab} onValueChange={(value) => setSidebarTab(value as 'tasks' | 'issues')} dir={dir} className="flex flex-col">
+            <TabsList className="mx-3 mt-3 grid grid-cols-2" aria-label={isRTL ? 'عناصر الملاحظة' : 'Note items'}>
+              <TabsTrigger value="tasks" className="gap-1.5"><ListTodo className="h-3.5 w-3.5" />{isRTL ? 'المهام' : 'Tasks'}<span className="text-[10px]">{tasks.length}</span></TabsTrigger>
+              <TabsTrigger value="issues" className="gap-1.5"><AlertTriangle className="h-3.5 w-3.5" />{isRTL ? 'المشاكل' : 'Issues'}<span className="text-[10px]">{noteIssues.length}</span></TabsTrigger>
+            </TabsList>
+            <TabsContent value={sidebarTab} className="mt-0">
+              {sidebarError && <p role="alert" className="px-3 pt-3 text-xs text-destructive">{sidebarError}</p>}
+              {/* Tasks Header */}
+              <div className="p-3 border-b border-border/40 flex items-center justify-between bg-secondary/30">
+                <div className="flex items-center gap-2">
+                  {sidebarTab === 'tasks' ? <ListTodo className="h-4 w-4 text-primary" /> : <AlertTriangle className="h-4 w-4 text-primary" />}
+                  <span className="text-xs font-bold text-foreground">{sidebarTab === 'tasks' ? (isRTL ? 'مهام الملاحظة' : 'Note tasks') : (isRTL ? 'مشاكل الملاحظة' : 'Note issues')}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={handleClearLinkedAnchor}
-                    className="hover:text-amber-400 p-0.5 rounded transition-colors cursor-pointer"
-                    title="إلغاء الربط بالنص"
+                    onClick={handleCleanOrphanedHighlights}
+                    className="p-1 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                    title={isRTL ? 'مسح تظليلات العناصر المحذوفة' : 'Clear highlights for deleted items'}
                   >
-                    <X className="h-3 w-3" />
+                    <Eraser className="h-3.5 w-3.5" />
                   </button>
+                  <Badge variant="secondary" className="text-[10px] font-mono">
+                    {sidebarCompleted}/{sidebarItems.length}
+                  </Badge>
                 </div>
-              )}
-              <div>
-                <Input
-                  ref={newTaskInputRef}
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder={linkedAnchor ? 'اكتب عنوان المهمة لهذا السطر...' : 'اكتب مهمة جديدة مرتبطة...'}
-                  className="h-7 text-xs bg-background"
-                />
               </div>
-              <div className="flex items-center justify-end">
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!newTaskTitle.trim() || isAddingTask}
-                  className="h-6 px-2.5 text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded gap-1"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>إضافة مهمة</span>
-                </Button>
-              </div>
-            </form>
 
-            {/* Tasks List */}
-            <div className="flex-1 overflow-y-auto p-2 space-y-1 divide-y divide-border/30">
-              {tasks.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground text-[11px] space-y-1.5">
-                  <CheckSquare className="h-8 w-8 mx-auto opacity-25 text-primary" />
-                  <p className="font-semibold">لا توجد مهام لهذه الملاحظة</p>
-                  <p className="text-[10px] text-muted-foreground/70">
-                    أضف مهاماً أو ظلل أي سطر في الملاحظة لربطه بمهمة.
-                  </p>
-                </div>
-              ) : (
-                tasks.map((task) => {
-                  const isDone = task.status === 'done';
-                  const quoteMatch =
-                    task.description && task.description.startsWith('quote:')
-                      ? task.description.replace(/^quote:\s*/, '')
-                      : null;
-                  return (
-                    <div
-                      key={task.id}
-                      className={`pt-1.5 first:pt-0 flex items-start justify-between gap-2 text-xs group transition-colors p-2 rounded-md ${
-                        isDone ? 'opacity-50' : 'hover:bg-secondary/60'
-                      }`}
+              {/* Add Task Input */}
+              <form onSubmit={sidebarTab === 'tasks' ? handleAddTask : handleAddIssue} className="p-3 border-b border-border/40 space-y-2 bg-secondary/10">
+                {linkedAnchor && (
+                  <div className="flex items-center justify-between gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-500 px-2 py-1 rounded text-[11px] font-mono animate-in fade-in-0 duration-150">
+                    <div className="flex items-center gap-1.5 truncate">
+                      <Pin className="h-3 w-3 shrink-0" />
+                      <span className="truncate">مرتبط: "{linkedAnchor}"</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearLinkedAnchor}
+                      className="hover:text-amber-400 p-0.5 rounded transition-colors cursor-pointer"
+                      title="إلغاء الربط بالنص"
                     >
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTaskStatus(task)}
-                          className={`h-4 w-4 mt-0.5 shrink-0 rounded border flex items-center justify-center transition-colors ${
-                            isDone ? 'bg-primary border-primary text-white' : 'border-border hover:border-primary'
-                          }`}
-                        >
-                          {isDone && <Check className="h-3 w-3" />}
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className={`font-semibold text-[11px] leading-tight break-words ${
-                              isDone ? 'line-through text-muted-foreground' : 'text-foreground'
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+                <div>
+                  <Input
+                    ref={newTaskInputRef}
+                    value={draftTitle}
+                    onChange={(e) => sidebarTab === 'tasks' ? setNewTaskTitle(e.target.value) : setNewIssueTitle(e.target.value)}
+                    aria-label={sidebarTab === 'tasks' ? (isRTL ? 'عنوان المهمة' : 'Task title') : (isRTL ? 'عنوان المشكلة' : 'Issue title')}
+                    placeholder={sidebarTab === 'tasks' ? (isRTL ? 'مهمة جديدة...' : 'New task...') : (isRTL ? 'مشكلة جديدة...' : 'New issue...')}
+                    className="h-9 text-xs bg-card"
+                  />
+                </div>
+                <div className="flex items-center justify-end">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!draftTitle.trim() || addingItem || isSaving}
+                    className="h-8 px-2.5 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded gap-1"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{sidebarTab === 'tasks' ? (isRTL ? 'إضافة مهمة' : 'Add task') : (isRTL ? 'إضافة مشكلة' : 'Add issue')}</span>
+                  </Button>
+                </div>
+              </form>
+
+              {/* Tasks List */}
+              <div className="p-2 space-y-1 divide-y divide-border/30">
+                {sidebarItems.length === 0 ? (
+                  <div className="py-12 text-center text-muted-foreground text-[11px] space-y-1.5">
+                    {sidebarTab === 'tasks' ? <CheckSquare className="h-8 w-8 mx-auto opacity-25 text-primary" /> : <AlertTriangle className="h-8 w-8 mx-auto opacity-25 text-primary" />}
+                    <p className="font-semibold">{sidebarTab === 'tasks' ? (isRTL ? 'لا توجد مهام لهذه الملاحظة' : 'No tasks for this note') : (isRTL ? 'لا توجد مشاكل لهذه الملاحظة' : 'No issues for this note')}</p>
+                    <p className="text-[10px] text-muted-foreground/70">
+                      {isRTL ? 'أضف عنصرًا، أو حدّد نصًا، أو استخدم الاستخلاص.' : 'Add an item, select text, or use extraction.'}
+                    </p>
+                  </div>
+                ) : (
+                  sidebarItems.map((task) => {
+                    const isDone = task.status === 'done' || task.status === 'resolved' || task.status === 'closed';
+                    const quoteMatch =
+                      task.description && task.description.startsWith('quote:')
+                        ? task.description.replace(/^quote:\s*/, '')
+                        : null;
+                    return (
+                      <div
+                        key={task.id}
+                        className={`pt-1.5 first:pt-0 flex items-start justify-between gap-2 text-xs group transition-colors p-2 rounded-md ${
+                          isDone ? 'opacity-50' : 'hover:bg-secondary/60'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            aria-label={isRTL ? (isDone ? 'إعادة فتح العنصر' : 'إكمال العنصر') : (isDone ? 'Reopen item' : 'Complete item')}
+                            aria-pressed={isDone}
+                            onClick={() => sidebarTab === 'tasks' ? handleToggleTaskStatus(task as Task) : handleToggleIssueStatus(task as Issue)}
+                            className={`h-4 w-4 mt-0.5 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                              isDone ? 'bg-primary border-primary text-white' : 'border-border hover:border-primary'
                             }`}
                           >
-                            {task.title}
-                          </p>
-                          {quoteMatch && (
-                            <button
-                              type="button"
-                              onClick={() => handleJumpToAnchor(quoteMatch)}
-                              className="mt-1 flex items-center gap-1 text-[10px] text-amber-500 hover:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/20 transition-all font-mono max-w-full truncate text-right cursor-pointer group-hover:border-amber-500/40"
-                              title="انقر للقفز إلى موضع هذا النص في الملاحظة"
+                            {isDone && <Check className="h-3 w-3" />}
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`font-semibold text-[11px] leading-tight break-words ${
+                                isDone ? 'line-through text-muted-foreground' : 'text-foreground'
+                              }`}
                             >
-                              <CornerDownLeft className="h-2.5 w-2.5 shrink-0" />
-                              <span className="truncate">"{quoteMatch}"</span>
-                            </button>
-                          )}
+                              {task.title}
+                            </p>
+                            {quoteMatch && (
+                              <button
+                                type="button"
+                                onClick={() => handleJumpToAnchor(quoteMatch)}
+                                className="mt-1 flex items-center gap-1 text-[10px] text-amber-500 hover:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/20 transition-all font-mono max-w-full truncate text-right cursor-pointer group-hover:border-amber-500/40"
+                                title="انقر للقفز إلى موضع هذا النص في الملاحظة"
+                              >
+                                <CornerDownLeft className="h-2.5 w-2.5 shrink-0" />
+                                <span className="truncate">"{quoteMatch}"</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDeleteTask(task.id)}
-                        className="h-5 w-5 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={isRTL ? 'حذف العنصر' : 'Delete item'}
+                          onClick={() => sidebarTab === 'tasks' ? handleDeleteTask(task.id) : handleDeleteIssue(task as Issue)}
+                          className="h-5 w-5 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
 
           {/* Attached Images Gallery Bar */}
           {images.length > 0 && (
@@ -1600,7 +1478,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setImages(images.filter((_, i) => i !== index))}
-                      className="absolute -top-1 -right-1 h-4 w-4 bg-rose-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-xs"
+                      className="absolute -top-1 -right-1 h-4 w-4 bg-rose-600 text-white rounded-full flex items-center justify-center opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shadow-xs"
                       title="حذف من المعرض"
                     >
                       ×
@@ -1623,14 +1501,18 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
       {/* AI: Extract Tasks Modal */}
       {currentNote && (
-        <AiExtractTasksModal
+        <AiExtractItemsModal
           isOpen={isAiExtractOpen}
           onClose={() => setIsAiExtractOpen(false)}
           noteContent={editor ? editor.getHTML() : ''}
           noteId={currentNote.id}
           projectId={currentNote.projectId}
-          onTasksSaved={() => {
-            loadNoteTasks(currentNote.id);
+          appId={appId}
+          kind={sidebarTab}
+          noteTitle={currentNote.title}
+          onItemsSaved={() => {
+            if (sidebarTab === 'tasks') loadNoteTasks(currentNote.id); else loadNoteIssues(currentNote.id);
+            onSuccess();
           }}
           onOpenSettings={() => setIsAiSettingsOpen(true)}
         />

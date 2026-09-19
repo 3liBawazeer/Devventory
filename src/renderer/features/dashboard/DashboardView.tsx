@@ -1,3 +1,4 @@
+import { PageHeader, LoadingState, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import {
   FolderKanban,
@@ -18,7 +19,7 @@ import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { getPriorityLabel, cn } from '../../lib/utils';
 
 interface DashboardViewProps {
-  onNavigateToProject: (projectId: number, tab?: 'tasks' | 'services' | 'issues' | 'notes') => void;
+  onNavigateToProject: (projectId: number | null, tab?: 'tasks' | 'services' | 'issues' | 'notes') => void;
   onOpenNewTaskModal: () => void;
   onOpenNewProjectModal: () => void;
 }
@@ -30,16 +31,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const { isRTL, language, t } = useLanguage();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchDashboardData = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await window.api.dashboard.getData();
+      if (!res.success) throw new Error(res.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (res.success && res.data) {
         setData(res.data);
       }
-    } catch (err) {
+    } catch (err: any) {
+      setLoadError(err.message || (isRTL ? 'تعذر تحميل لوحة التحكم' : 'Unable to load dashboard'));
       console.error('Failed to load dashboard:', err);
     } finally {
       setIsLoading(false);
@@ -51,16 +56,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, []);
 
   if (isLoading) {
-    return (
-      <div className="p-8 flex items-center justify-center min-h-[60vh]">
-        <div className="flex items-center gap-3 text-muted-foreground text-xs">
-          <RefreshCw className="h-4 w-4 animate-spin text-primary" />
-          <span>{t.common.loading}</span>
-        </div>
-      </div>
-    );
+    return <div className="page-shell"><LoadingState /></div>;
   }
 
+  if (loadError) return <div className="page-shell"><LoadError message={loadError} onRetry={fetchDashboardData} /></div>;
   if (!data) return null;
 
   const {
@@ -74,35 +73,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } = data;
 
   return (
-    <div className="p-6 space-y-5 w-full animate-in fade-in-0 duration-200">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-base font-bold text-foreground tracking-tight">{t.dashboard.title}</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {isRTL ? 'لوحة القيادة الموحدة لمتابعة الإنتاجية ومؤشرات المشاريع' : 'Unified command dashboard for project performance and metrics'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={fetchDashboardData}
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5 text-[11px] bg-secondary/60 hover:bg-secondary text-foreground border-border/70 rounded-md"
-          >
-            <RefreshCw className="h-3 w-3 text-muted-foreground" />
-            {t.dashboard.refresh}
-          </Button>
-          <Button
-            onClick={onOpenNewTaskModal}
-            size="sm"
-            className="h-7 gap-1.5 text-[11px] bg-foreground text-background hover:bg-foreground/90 font-medium rounded-md shadow-2xs"
-          >
-            <Plus className="h-3 w-3" />
-            {t.dashboard.newTask}
-          </Button>
-        </div>
-      </div>
+    <div className="page-shell">
+      <PageHeader title={t.dashboard.title} description={isRTL ? 'ملخص تقدم المشاريع والتطبيقات والمهام والتكاليف.' : 'Project and application progress, tasks and costs.'}>
+        <Button variant="outline" onClick={fetchDashboardData}><RefreshCw className="h-4 w-4" />{t.dashboard.refresh}</Button>
+        <Button onClick={onOpenNewTaskModal}><Plus className="h-4 w-4" />{t.dashboard.newTask}</Button>
+      </PageHeader>
 
       {/* Metric Cards Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -145,7 +120,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {overdueTasks.length + todaysTasks.length}
                 </Badge>
               </CardHeader>
-              <CardContent className="p-0">
+              <CardContent className="p-0 overflow-x-auto">
                 <div className="divide-y divide-border/40">
                   {overdueTasks.map((tItem) => (
                     <div
@@ -191,7 +166,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <Badge variant="destructive" className="text-[10px]">{highPriorityIssues.length}</Badge>
               </CardHeader>
-              <CardContent className="p-0">
+              <CardContent className="p-0 overflow-x-auto">
                 <div className="divide-y divide-border/40">
                   {highPriorityIssues.map((issue) => (
                     <div
@@ -218,12 +193,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <FolderKanban className="h-3.5 w-3.5 text-primary" />
                 <CardTitle className="text-xs">{t.dashboard.activeProjects}</CardTitle>
               </div>
-              <Button onClick={onOpenNewProjectModal} variant="ghost" size="sm" className="text-[11px] text-primary h-6 font-semibold">
+              <Button onClick={onOpenNewProjectModal} variant="ghost" size="sm" className="text-xs text-primary h-8 font-semibold">
                 + {t.common.create}
               </Button>
             </CardHeader>
-            <CardContent className="p-0">
-              <table className="w-full text-start text-xs">
+            <CardContent className="p-0 overflow-x-auto">
+              <table className="data-table w-full text-start text-xs">
                 <thead>
                   <tr className="text-muted-foreground border-b border-border/40">
                     <th className="py-2 px-4 font-medium text-[11px] text-start">{t.projects.table.name}</th>
@@ -265,7 +240,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <CardTitle className="text-xs">{t.dashboard.upcomingRenewals}</CardTitle>
               </div>
             </CardHeader>
-            <CardContent className="p-0">
+            <CardContent className="p-0 overflow-x-auto">
               {upcomingRenewals.length === 0 ? (
                 <p className="py-8 text-center text-[11px] text-muted-foreground">{t.dashboard.noRenewals}</p>
               ) : (

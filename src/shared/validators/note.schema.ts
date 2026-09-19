@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const createNoteSchema = z.object({
-  projectId: z.number({ required_error: 'اختر المشروع' }),
+  projectId: z.number().int().positive().nullable(),
+  appId: z.number().int().positive().nullable().optional(),
   title: z.string().min(1, 'عنوان الملاحظة مطلوب').max(200),
   content: z.string().optional(),
   contentHtml: z.string().optional(),

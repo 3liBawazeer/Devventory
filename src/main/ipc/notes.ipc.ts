@@ -19,7 +19,7 @@ export function registerNotesIpc() {
     try {
       const validated = createNoteSchema.parse(input);
       const data = await NoteRepository.create(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       await ActivityRepository.log(
         'created_note',
         `تمت إضافة ملاحظة جديدة "${data.title}"`,
@@ -37,7 +37,7 @@ export function registerNotesIpc() {
     try {
       const validated = updateNoteSchema.parse(input);
       const data = await NoteRepository.update(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       return { success: true, data };
     } catch (err: any) {
       return { success: false, error: err.message || 'تعذر تحديث الملاحظة' };

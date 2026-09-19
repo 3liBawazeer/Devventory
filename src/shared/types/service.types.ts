@@ -3,7 +3,7 @@ export type ServiceStatus = 'active' | 'cancelled' | 'expired';
 
 export interface ServiceItem {
   id: number;
-  projectId: number;
+  projectId: number | null;
   appId?: number | null;
   appName?: string | null;
   appIds?: number[];
@@ -25,7 +25,7 @@ export interface ServiceItem {
 }
 
 export interface CreateServiceInput {
-  projectId: number;
+  projectId: number | null;
   appId?: number | null;
   appIds?: number[];
   serviceName: string;

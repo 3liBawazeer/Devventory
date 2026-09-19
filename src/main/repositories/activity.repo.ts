@@ -19,7 +19,7 @@ export class ActivityRepository {
   static async log(
     actionType: string,
     description: string,
-    projectId?: number,
+    projectId?: number | null,
     entityType?: string,
     entityId?: number
   ) {

@@ -6,6 +6,14 @@ import { createIssueSchema, updateIssueSchema } from '@shared/validators/issue.s
 import { IpcResponse } from '@shared/types/ipc.types';
 
 export function registerIssuesIpc() {
+  ipcMain.handle('issues:getByNoteId', async (_event, noteId: number): Promise<IpcResponse> => {
+    try {
+      const data = await IssueRepository.getByNoteId(noteId);
+      return { success: true, data };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'تعذر جلب مشاكل الملاحظة' };
+    }
+  });
   ipcMain.handle('issues:getAll', async (_event, projectId?: number): Promise<IpcResponse> => {
     try {
       const data = await IssueRepository.getAll(projectId);
@@ -19,7 +27,7 @@ export function registerIssuesIpc() {
     try {
       const validated = createIssueSchema.parse(input);
       const data = await IssueRepository.create(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       await ActivityRepository.log(
         'created_issue',
         `تم تسجيل مشكلة جديدة "${data.title}"`,
@@ -37,7 +45,7 @@ export function registerIssuesIpc() {
     try {
       const validated = updateIssueSchema.parse(input);
       const data = await IssueRepository.update(validated);
-      await ProjectRepository.updateLastActivity(data.projectId);
+      if (data.projectId !== null) await ProjectRepository.updateLastActivity(data.projectId);
       if (data.status === 'resolved' || data.status === 'closed') {
         await ActivityRepository.log(
           'resolved_issue',

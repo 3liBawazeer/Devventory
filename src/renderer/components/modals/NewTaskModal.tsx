@@ -1,3 +1,4 @@
+import { AppScopeSelect } from '../projects/AppScopeSelect';
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,7 +19,8 @@ interface NewTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  defaultProjectId?: number;
+  defaultProjectId?: number | null;
+  defaultAppId?: number;
 }
 
 export const NewTaskModal: React.FC<NewTaskModalProps> = ({
@@ -26,6 +28,7 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
   onClose,
   onSuccess,
   defaultProjectId,
+  defaultAppId,
 }) => {
   const { isRTL, t } = useLanguage();
   const [projectsList, setProjectsList] = useState<any[]>([]);
@@ -40,7 +43,8 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
   } = useForm({
     resolver: zodResolver(createTaskSchema),
     defaultValues: {
-      projectId: defaultProjectId || undefined,
+      projectId: defaultProjectId ?? null,
+      appId: (defaultAppId ?? null) as number | null,
       title: '',
       description: '',
       priority: 'medium' as const,
@@ -53,13 +57,14 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setValue('projectId', defaultProjectId ?? null);
+      setValue('appId', defaultAppId ?? null);
       window.api.projects.getAll().then((res) => {
         if (res.success && res.data) {
           setProjectsList(res.data);
           if (defaultProjectId) {
             setValue('projectId', defaultProjectId);
-          } else if (res.data.length > 0 && !selectedProjectId) {
-            setValue('projectId', res.data[0].id);
+
           }
         }
       });
@@ -94,17 +99,18 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-xs">
           <div>
             <label className="block font-semibold mb-1">
-              {isRTL ? 'المشروع *' : 'Project *'}
+              {isRTL ? 'المشروع (اختياري)' : 'Project (optional)'}
             </label>
             <Select
               key={`task-proj-select-${selectedProjectId}`}
-              value={selectedProjectId ? String(selectedProjectId) : undefined}
-              onValueChange={(val) => setValue('projectId', Number(val))}
+              value={selectedProjectId ? String(selectedProjectId) : 'general'}
+              onValueChange={(val) => { setValue('projectId', (val === 'general' ? null : Number(val))); setValue('appId', null); }}
             >
               <SelectTrigger>
                 <SelectValue placeholder={isRTL ? 'اختر المشروع...' : 'Select project...'} />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="general">{isRTL ? 'عام — بدون مشروع' : 'General — no project'}</SelectItem>
                 {projectsList.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
                     {p.name}
@@ -112,8 +118,13 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
                 ))}
               </SelectContent>
             </Select>
-            {errors.projectId && <p className="text-rose-400 mt-1">{errors.projectId.message as string}</p>}
+            {errors.projectId && <p className="text-destructive mt-1">{errors.projectId.message as string}</p>}
           </div>
+
+          {selectedProjectId !== null && <div>
+            <AppScopeSelect projectId={selectedProjectId} value={watch('appId')}
+              onChange={(value) => setValue('appId', value)} />
+          </div>}
 
           <div>
             <label className="block font-semibold mb-1">
@@ -123,7 +134,7 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
               {...register('title')}
               placeholder={isRTL ? 'مثال: إصلاح خطأ استعلام الدفع في خادم Production' : 'e.g. Fix checkout session timeout in production'}
             />
-            {errors.title && <p className="text-rose-400 mt-1">{errors.title.message as string}</p>}
+            {errors.title && <p className="text-destructive mt-1">{errors.title.message as string}</p>}
           </div>
 
           <div>
@@ -166,7 +177,7 @@ export const NewTaskModal: React.FC<NewTaskModalProps> = ({
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
               {t.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {t.common.save}
             </Button>
           </DialogFooter>

@@ -1,3 +1,9 @@
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
+import { issueStatusLabel, noteTypeLabel, billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
+import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { useAppNames } from '../../hooks/useAppNames';
+import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import { Server, Plus, Search, Trash2, ExternalLink } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -9,27 +15,35 @@ import { formatCurrency, formatDate } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 
 interface ServicesViewProps {
-  onOpenNewServiceModal: () => void;
+  onOpenNewServiceModal: (projectId?: number | null) => void;
   onNavigateToProject: (projectId: number) => void;
 }
 
 export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModal, onNavigateToProject }) => {
+  const { isRTL, t } = useLanguage();
   const [servicesList, setServicesList] = useState<ServiceItem[]>([]);
   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
+  const appNames = useAppNames([...projectsMap.keys()]);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchServicesData = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const [servRes, projRes] = await Promise.all([window.api.services.getAll(), window.api.projects.getAll()]);
+      if (!servRes.success) throw new Error(servRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
+      if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (servRes.success) setServicesList(servRes.data || []);
       if (projRes.success && projRes.data) {
         const pMap = new Map<number, string>();
         projRes.data.forEach((p: any) => pMap.set(p.id, p.name));
         setProjectsMap(pMap);
       }
-    } catch (err) {
+    } catch (err: any) {
+      setLoadError(err.message || (isRTL ? 'تعذر الاتصال بقاعدة البيانات' : 'Unable to load data'));
       console.error('Failed to load services:', err);
     } finally {
       setIsLoading(false);
@@ -45,7 +59,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
     try {
       await window.api.services.delete(id);
       fetchServicesData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to delete service:', err);
     }
   };
@@ -54,49 +68,34 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
     const query = searchQuery.toLowerCase();
     const serviceName = (s.serviceName || '').toLowerCase();
     const provider = (s.provider || '').toLowerCase();
-    const projectName = (projectsMap.get(s.projectId) || '').toLowerCase();
-    return serviceName.includes(query) || provider.includes(query) || projectName.includes(query);
+    const projectName = ((s.projectId === null ? (isRTL ? 'عام' : 'General') : projectsMap.get(s.projectId)) || '').toLowerCase();
+    return matchesProjectFilter(s.projectId, projectFilter) && (serviceName.includes(query) || provider.includes(query) || projectName.includes(query));
   });
 
   return (
-    <div className="p-6 space-y-6 animate-in fade-in-0 duration-200">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground">الخدمات المشتركة</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            إدارة كافة الاشتراكات، السيرفرات، وقواعد البيانات وحسابات الطرف الثالث
-          </p>
-        </div>
-        <Button onClick={onOpenNewServiceModal} className="gap-2 text-xs">
-          <Plus className="h-4 w-4" />
-          <span>إضافة خدمة</span>
-        </Button>
-      </div>
-
-      <div className="relative max-w-sm">
-        <Search className="absolute right-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="بحث عن خدمة، مزود، أو مشروع..."
-          className="pr-8 text-xs bg-background"
-        />
+    <div className="page-shell">
+      <PageHeader title={isRTL ? 'الخدمات والاشتراكات' : 'Services and subscriptions'} description={isRTL ? 'جميع خدمات المشاريع والتطبيقات وتكاليفها ومواعيد تجديدها.' : 'Project and application services, costs and renewal dates.'} count={servicesList.length}>
+        <Button onClick={() => onOpenNewServiceModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'إضافة خدمة' : 'Add service'}</Button>
+      </PageHeader>
+      <div className="page-toolbar">
+        <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
+        <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
       </div>
 
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           {isLoading ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">جاري التحميل...</div>
-          ) : filteredServices.length === 0 ? (
+            <LoadingState />
+          ) : loadError ? <LoadError message={loadError} onRetry={fetchServicesData} /> : filteredServices.length === 0 && (projectFilter !== 'all' || searchQuery) ? (<NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); }} />) : filteredServices.length === 0 ? (
             <EmptyState
               icon={Server}
-              title="لا توجد خدمات مضافة"
-              description="أضف استضافتك، خدمات التحليلات، أو بوابات الدفع لمتابعة تكاليفها وتواريخ تجديدها"
-              actionLabel="إضافة خدمة جديدة"
-              onAction={onOpenNewServiceModal}
+              title={isRTL ? 'لا توجد خدمات مضافة' : 'No services yet'}
+              description={isRTL ? 'أضف استضافتك، خدمات التحليلات، أو بوابات الدفع لمتابعة تكاليفها وتواريخ تجديدها' : 'Add services to track their costs and renewal dates.'}
+              actionLabel={isRTL ? 'إضافة خدمة جديدة' : 'New service'}
+              onAction={() => onOpenNewServiceModal(projectIdForFilter(projectFilter))}
             />
           ) : (
-            <table className="w-full text-start text-xs">
+            <table className="data-table w-full text-start text-xs">
               <thead>
                 <tr className="text-muted-foreground border-b border-border/40">
                   <th className="py-2.5 px-4 font-medium text-[11px] text-start">الخدمة</th>
@@ -112,17 +111,17 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
               </thead>
               <tbody className="divide-y divide-border/30">
                 {filteredServices.map((s) => {
-                  const projectName = projectsMap.get(s.projectId) || 'عام';
+                  const projectName = (s.projectId === null ? (isRTL ? 'عام' : 'General') : projectsMap.get(s.projectId)) || (isRTL ? 'مشروع غير معروف' : 'Unknown project');
                   return (
                     <tr key={s.id} className="hover:bg-secondary/60 transition-colors group">
                       <td className="py-2.5 px-4 font-semibold text-foreground">{s.serviceName}</td>
                       <td className="py-2.5 px-4">
-                        <span onClick={() => onNavigateToProject(s.projectId)} className="text-primary hover:underline cursor-pointer font-medium">{projectName}</span>
+                        <span onClick={() => s.projectId !== null && onNavigateToProject(s.projectId)} className={s.projectId === null ? 'text-muted-foreground' : 'text-primary hover:underline cursor-pointer font-medium'}>{projectName}</span><div className="mt-2"><EntityScopeBadge projectId={s.projectId} appId={s.appId} names={appNames} appIds={s.appIds} /></div>
                       </td>
                       <td className="py-2.5 px-4 text-muted-foreground">{s.provider || '—'}</td>
                       <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{s.emailAccount || '—'}</td>
-                      <td className="py-2.5 px-4 font-semibold text-emerald-500">
-                        {formatCurrency(s.cost, s.currency)}<span className="text-muted-foreground font-normal">/{s.billingCycle}</span>
+                      <td className="py-2.5 px-4 font-semibold text-foreground">
+                        {formatCurrency(s.cost, s.currency)}<span className="text-muted-foreground font-normal">/{billingCycleLabel(s.billingCycle, isRTL)}</span>
                       </td>
                       <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{formatDate(s.renewalDate)}</td>
                       <td className="py-2.5 px-4">
@@ -142,12 +141,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                       <td className="py-2.5 px-4">
                         <span className="inline-flex items-center gap-1.5 text-[10px]">
                           <span className={`h-2 w-2 rounded-full ${s.status === 'active' ? 'bg-emerald-500' : 'bg-muted-foreground'}`} />
-                          {s.status}
+                          {serviceStatusLabel(s.status, isRTL)}
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
                         <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)}
-                          className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
+                          className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <Trash2 className="h-3 w-3" />
                         </Button>
                       </td>

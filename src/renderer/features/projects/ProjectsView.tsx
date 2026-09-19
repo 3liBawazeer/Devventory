@@ -1,3 +1,4 @@
+import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import { FolderKanban, Plus, Search, Globe, Code, Trash2, Edit } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/card';
@@ -29,14 +30,18 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [projectsList, setProjectsList] = useState<Project[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchProjects = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await window.api.projects.getAll();
+      if (!res.success) throw new Error(res.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (res.success && res.data) setProjectsList(res.data);
-    } catch (err) {
+    } catch (err: any) {
+      setLoadError(err.message || (isRTL ? 'تعذر الاتصال بقاعدة البيانات' : 'Unable to load data'));
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -80,51 +85,16 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   ];
 
   return (
-    <div className="p-6 space-y-5 w-full animate-in fade-in-0 duration-200">
-      <div className="flex items-center justify-between">
-        <h1 className="text-base font-bold text-foreground">{t.projects.title}</h1>
-        <Button
-          onClick={onOpenNewProjectModal}
-          size="sm"
-          className="h-7 px-3 text-[11px] gap-1.5 bg-primary text-white rounded-md"
-        >
-          <Plus className="h-3 w-3" />
-          {t.projects.newProject}
-        </Button>
+    <div className="page-shell">
+      <PageHeader title={t.projects.title} description={isRTL ? 'إدارة المشاريع وتطبيقاتها ومتابعة تقدم العمل.' : 'Manage projects, their applications and progress.'} count={projectsList.length}>
+        <Button onClick={onOpenNewProjectModal}><Plus className="h-4 w-4" />{t.projects.newProject}</Button>
+      </PageHeader>
+      <div className="page-toolbar">
+        <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
+        <FilterTabs tabs={tabs} value={statusFilter} onChange={setStatusFilter} />
       </div>
 
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative w-64">
-          <Search
-            className={`h-3.5 w-3.5 absolute top-[7px] text-muted-foreground ${isRTL ? 'right-2.5' : 'left-2.5'
-              }`}
-          />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t.projects.searchPlaceholder}
-            className={`h-7 text-[11px] ${isRTL ? 'pr-8' : 'pl-8'}`}
-          />
-        </div>
-        <div className="flex items-center gap-px bg-secondary p-0.5 rounded-lg">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors ${statusFilter === tab.id
-                  ? 'bg-card text-foreground border border-border/60'
-                  : 'text-muted-foreground hover:text-foreground border border-transparent'
-                }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Table */}
-      {filteredProjects.length === 0 ? (
+      {isLoading ? <LoadingState /> : loadError ? <LoadError message={loadError} onRetry={fetchProjects} /> : filteredProjects.length === 0 && (searchQuery || statusFilter !== 'all') ? <NoResults onReset={() => { setSearchQuery(''); setStatusFilter('all'); }} /> : filteredProjects.length === 0 ? (
         <EmptyState
           icon={FolderKanban}
           title={t.projects.emptyTitle}
@@ -134,8 +104,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         />
       ) : (
         <Card>
-          <CardContent className="p-0">
-            <table className="w-full text-start text-xs">
+          <CardContent className="p-0 overflow-x-auto">
+            <table className="data-table w-full text-start text-xs">
               <thead>
                 <tr className="text-muted-foreground border-b border-border/40">
                   <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.projects.table.name}</th>
@@ -203,20 +173,20 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       {formatRelativeTime(project.lastActivityAt, language)}
                     </td>
                     <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1">
                         <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                          variant="outline"
+                          size="sm"
                           onClick={() => onOpenEditProjectModal(project)}
-                          title={t.common.edit}
+                          aria-label={isRTL ? `تعديل المشروع ${project.name}` : `Edit project ${project.name}`}
                         >
-                          <Edit className="h-3 w-3" />
+                          <Edit className="h-3.5 w-3.5" />
+                          {t.common.edit}
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
                           onClick={() => onDeleteProject(project)}
                           title={t.common.delete}
                         >

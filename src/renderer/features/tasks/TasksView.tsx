@@ -1,3 +1,7 @@
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
+import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { useAppNames } from '../../hooks/useAppNames';
+import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import { CheckSquare, Plus, Search, Calendar, Trash2, Check, FileText } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
@@ -12,7 +16,7 @@ import { getPriorityLabel } from '../../lib/utils';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface TasksViewProps {
-  onOpenNewTaskModal: () => void;
+  onOpenNewTaskModal: (projectId?: number | null) => void;
   onNavigateToProject: (projectId: number) => void;
   onOpenEditNote?: (note: Note) => void;
 }
@@ -22,25 +26,32 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onNavigateToProject,
   onOpenEditNote,
 }) => {
-  const { isRTL } = useLanguage();
+  const { isRTL, t } = useLanguage();
   const [tasksList, setTasksList] = useState<Task[]>([]);
   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
+  const appNames = useAppNames([...projectsMap.keys()]);
+  const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchTasksData = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const [tasksRes, projRes] = await Promise.all([
         window.api.tasks.getAll(),
         window.api.projects.getAll(),
       ]);
+      if (!tasksRes.success) throw new Error(tasksRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
+      if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (tasksRes.success && tasksRes.data) setTasksList(tasksRes.data);
       if (projRes.success && projRes.data) {
         setProjectsMap(new Map<number, string>(projRes.data.map((p: any) => [p.id, p.name] as [number, string])));
       }
-    } catch (err) {
+    } catch (err: any) {
+      setLoadError(err.message || (isRTL ? 'تعذر الاتصال بقاعدة البيانات' : 'Unable to load data'));
       console.error('Failed to fetch tasks:', err);
     } finally {
       setIsLoading(false);
@@ -54,80 +65,62 @@ export const TasksView: React.FC<TasksViewProps> = ({
     setTasksList((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
     try {
       await window.api.tasks.update({ id: task.id, status: nextStatus });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to update task status:', err);
       fetchTasksData();
     }
   };
 
   const handleDeleteTask = async (id: number) => {
-    try { await window.api.tasks.delete(id); fetchTasksData(); } catch (err) { console.error(err); }
+    try { await window.api.tasks.delete(id); fetchTasksData(); } catch (err: any) { console.error(err); }
   };
 
   const filteredTasks = tasksList.filter((t) => {
     const matchesSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (t.description && t.description.toLowerCase().includes(searchQuery.toLowerCase()));
     const matchesStatus = statusFilter === 'all' ? true : statusFilter === 'pending' ? t.status !== 'done' : t.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    return matchesProjectFilter(t.projectId, projectFilter) && matchesSearch && matchesStatus;
   });
 
   const tabs = [
-    { id: 'all', label: 'الكل' },
-    { id: 'pending', label: 'المتبقية' },
-    { id: 'todo', label: 'انتظار' },
-    { id: 'in_progress', label: 'قيد التنفيذ' },
-    { id: 'done', label: 'مكتملة' },
+    { id: 'all', label: isRTL ? 'الكل' : 'All' },
+    { id: 'pending', label: isRTL ? 'المتبقية' : 'Pending' },
+    { id: 'todo', label: isRTL ? 'انتظار' : 'To do' },
+    { id: 'in_progress', label: isRTL ? 'قيد التنفيذ' : 'In progress' },
+    { id: 'done', label: isRTL ? 'مكتملة' : 'Done' },
   ];
 
   return (
-    <div className="p-6 space-y-5 w-full">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-base font-bold text-foreground">المهام</h1>
-        <Button onClick={onOpenNewTaskModal} size="sm" className="h-7 px-3 text-[11px] gap-1.5 bg-primary text-white rounded-md">
-          <Plus className="h-3 w-3" />
-          مهمة جديدة
-        </Button>
+    <div className="page-shell">
+      <PageHeader title={isRTL ? 'المهام' : 'Tasks'} description={isRTL ? 'كل المهام عبر المشاريع والتطبيقات، مع توضيح ارتباط كل مهمة.' : 'Tasks across projects and applications, with their scope shown.'} count={tasksList.length}>
+        <Button onClick={() => onOpenNewTaskModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'مهمة جديدة' : 'New task'}</Button>
+      </PageHeader>
+      <div className="page-toolbar">
+        <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
+        <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
+        <FilterTabs tabs={tabs} value={statusFilter} onChange={setStatusFilter} />
       </div>
 
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative w-64">
-          <Search className="h-3.5 w-3.5 absolute right-2.5 top-[7px] text-muted-foreground" />
-          <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="بحث..." className="pr-8 h-7 text-[11px]" />
-        </div>
-        <div className="flex items-center gap-px bg-secondary p-0.5 rounded-lg">
-          {tabs.map((tab) => (
-            <button key={tab.id} onClick={() => setStatusFilter(tab.id)}
-              className={`px-2.5 py-1 text-[11px] rounded-md font-semibold transition-colors ${
-                statusFilter === tab.id ? 'bg-card text-foreground border border-border/60' : 'text-muted-foreground hover:text-foreground border border-transparent'
-              }`}
-            >{tab.label}</button>
-          ))}
-        </div>
-      </div>
-
-      {/* Tasks Card */}
-      {filteredTasks.length === 0 ? (
-        <EmptyState icon={CheckSquare} title="لا توجد مهام" description="أضف مهمة جديدة لتتبع تقدم عملك." actionLabel="إضافة مهمة" onAction={onOpenNewTaskModal} />
+      {isLoading ? <LoadingState /> : loadError ? <LoadError message={loadError} onRetry={fetchTasksData} /> : filteredTasks.length === 0 && (projectFilter !== 'all' || searchQuery || statusFilter !== 'all') ? <NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); setStatusFilter('all'); }} /> : filteredTasks.length === 0 ? (
+        <EmptyState icon={CheckSquare} title={isRTL ? 'لا توجد مهام' : 'No tasks yet'} description={isRTL ? 'أضف مهمة جديدة لتتبع تقدم عملك.' : 'Add a task to track your progress.'} actionLabel={isRTL ? 'إضافة مهمة' : 'Add task'} onAction={() => onOpenNewTaskModal(projectIdForFilter(projectFilter))} />
       ) : (
         <Card>
-          <CardContent className="p-0">
+          <CardContent className="p-0 overflow-x-auto">
             <div className="divide-y divide-border/40">
               {filteredTasks.map((task) => {
                 const isDone = task.status === 'done';
-                const projectName = projectsMap.get(task.projectId) || 'عام';
+                const projectName = (task.projectId === null ? (isRTL ? 'عام' : 'General') : projectsMap.get(task.projectId)) || (isRTL ? 'مشروع غير معروف' : 'Unknown project');
                 const hasNote = !!task.noteId;
 
                 const handleTaskClick = async () => {
                   if (hasNote && onOpenEditNote) {
                     try {
-                      const res = await window.api.notes.getAll(task.projectId);
+                      const res = await window.api.notes.getAll(task.projectId ?? undefined);
                       if (res.success && res.data) {
                         const note = res.data.find((n: Note) => n.id === task.noteId);
                         if (note) onOpenEditNote(note);
                       }
-                    } catch (err) {
+                    } catch (err: any) {
                       console.error(err);
                     }
                   }
@@ -178,12 +171,13 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           <span
                             onClick={(e) => {
                               e.stopPropagation();
-                              onNavigateToProject(task.projectId);
+                              task.projectId !== null && onNavigateToProject(task.projectId);
                             }}
-                            className="text-primary hover:underline cursor-pointer font-medium"
+                            className={task.projectId === null ? 'text-muted-foreground' : 'text-primary hover:underline cursor-pointer font-medium'}
                           >
                             {projectName}
                           </span>
+                          <EntityScopeBadge projectId={task.projectId} appId={task.appId} names={appNames} />
                           {task.description && <span className="truncate max-w-[180px]">• {task.description}</span>}
                         </div>
                       </div>
@@ -214,7 +208,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                           e.stopPropagation();
                           handleDeleteTask(task.id);
                         }}
-                        className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                       >
                         <Trash2 className="h-3 w-3" />
                       </Button>

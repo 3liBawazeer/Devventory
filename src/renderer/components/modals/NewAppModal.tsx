@@ -166,7 +166,7 @@ export const NewAppModal: React.FC<NewAppModalProps> = ({
                 placeholder={t.apps.fields.appNamePlaceholder}
                 autoFocus
               />
-              {errors.name && <p className="text-rose-400 mt-1">{errors.name.message}</p>}
+              {errors.name && <p className="text-destructive mt-1">{errors.name.message}</p>}
             </div>
 
             <div>

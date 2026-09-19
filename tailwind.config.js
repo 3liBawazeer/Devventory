@@ -15,7 +15,7 @@ module.exports = {
     },
     extend: {
       fontFamily: {
-        sans: ['Inconsolata', 'Cairo', 'monospace', 'system-ui', 'sans-serif'],
+        sans: ['Cairo', 'system-ui', 'sans-serif'],
         mono: ['Inconsolata', 'Consolas', 'Courier New', 'monospace'],
       },
       colors: {

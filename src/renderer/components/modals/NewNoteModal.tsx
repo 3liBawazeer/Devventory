@@ -1,3 +1,4 @@
+import { AppScopeSelect } from '../projects/AppScopeSelect';
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -17,7 +18,8 @@ interface NewNoteModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  defaultProjectId?: number;
+  defaultProjectId?: number | null;
+  defaultAppId?: number;
 }
 
 export const NewNoteModal: React.FC<NewNoteModalProps> = ({
@@ -25,6 +27,7 @@ export const NewNoteModal: React.FC<NewNoteModalProps> = ({
   onClose,
   onSuccess,
   defaultProjectId,
+  defaultAppId,
 }) => {
   const [projectsList, setProjectsList] = useState<any[]>([]);
 
@@ -38,7 +41,8 @@ export const NewNoteModal: React.FC<NewNoteModalProps> = ({
   } = useForm({
     resolver: zodResolver(createNoteSchema),
     defaultValues: {
-      projectId: defaultProjectId || undefined,
+      projectId: defaultProjectId ?? null,
+      appId: (defaultAppId ?? null) as number | null,
       title: '',
       content: '',
       noteType: 'general' as const,
@@ -50,13 +54,14 @@ export const NewNoteModal: React.FC<NewNoteModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setValue('projectId', defaultProjectId ?? null);
+      setValue('appId', defaultAppId ?? null);
       window.api.projects.getAll().then((res) => {
         if (res.success && res.data) {
           setProjectsList(res.data);
           if (defaultProjectId) {
             setValue('projectId', defaultProjectId);
-          } else if (res.data.length > 0 && !selectedProjectId) {
-            setValue('projectId', res.data[0].id);
+
           }
         }
       });
@@ -88,16 +93,17 @@ export const NewNoteModal: React.FC<NewNoteModalProps> = ({
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-xs">
           <div>
-            <label className="block font-semibold mb-1">المشروع *</label>
+            <label className="block font-semibold mb-1">المشروع (اختياري)</label>
             <Select
               key={`note-proj-select-${selectedProjectId}`}
-              value={selectedProjectId ? String(selectedProjectId) : undefined}
-              onValueChange={(val) => setValue('projectId', Number(val))}
+              value={selectedProjectId ? String(selectedProjectId) : 'general'}
+              onValueChange={(val) => { setValue('projectId', (val === 'general' ? null : Number(val))); setValue('appId', null); }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="اختر المشروع..." />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="general">عام — بدون مشروع</SelectItem>
                 {projectsList.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
                     {p.name}
@@ -105,13 +111,18 @@ export const NewNoteModal: React.FC<NewNoteModalProps> = ({
                 ))}
               </SelectContent>
             </Select>
-            {errors.projectId && <p className="text-rose-400 mt-1">{errors.projectId.message as string}</p>}
+            {errors.projectId && <p className="text-destructive mt-1">{errors.projectId.message as string}</p>}
           </div>
+
+          {selectedProjectId !== null && <div>
+            <AppScopeSelect projectId={selectedProjectId} value={watch('appId')}
+              onChange={(value) => setValue('appId', value)} />
+          </div>}
 
           <div>
             <label className="block font-semibold mb-1">عنوان الملاحظة *</label>
             <Input {...register('title')} placeholder="مثال: هيكلة جداول قاعدة البيانات الجديدة" />
-            {errors.title && <p className="text-rose-400 mt-1">{errors.title.message as string}</p>}
+            {errors.title && <p className="text-destructive mt-1">{errors.title.message as string}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -159,7 +170,7 @@ export const NewNoteModal: React.FC<NewNoteModalProps> = ({
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
               إلغاء
             </Button>
-            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-amber-600 hover:bg-amber-700 text-white">
+            <Button type="submit" size="sm" disabled={isSubmitting} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               حفظ الملاحظة
             </Button>
           </DialogFooter>
