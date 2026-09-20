@@ -1,7 +1,6 @@
 import React from 'react';
-import { Search, Plus, Moon, Sun, Settings } from 'lucide-react';
+import { Search, Plus, Moon, Sun, Settings, Languages } from 'lucide-react';
 import { Button } from '../ui/button';
-import logoImg from '../../assets/logo.png';
 import { cn } from '../../lib/utils';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 
@@ -24,23 +23,14 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateToSettings,
   isSettingsActive,
 }) => {
-  const { t } = useLanguage();
+  const { t, isRTL, toggleLanguage } = useLanguage();
 
   return (
-    <header className="h-11 border-b border-border/70 bg-card/85 backdrop-blur-md px-3 flex items-center justify-between sticky top-0 z-40 shrink-0 select-none app-drag-region">
-      {/* Start side: Brand Logo & Name */}
-      <div className="flex items-center gap-2 app-no-drag">
-        <img
-          src={logoImg}
-          alt={t.common.appName}
-          className="w-5 h-5 rounded-md object-contain shrink-0 shadow-2xs"
-          style={{ width: 20, height: 20, minWidth: 20, minHeight: 20 }}
-        />
-        <span className="font-bold text-xs text-foreground tracking-tight">
-          {t.common.appName}
-        </span>
-        <span className="text-[9px] text-muted-foreground font-mono bg-secondary/80 border border-border/60 px-1.5 py-0.2 rounded font-semibold">
-          {t.common.version}
+    <header className="h-14 border-b border-border bg-card px-5 flex items-center justify-between gap-4 sticky top-0 z-40 shrink-0 select-none">
+      {/* Brand name */}
+      <div className="flex items-center shrink-0" dir="ltr">
+        <span className="brand-wordmark font-bold text-base text-foreground">
+          Dev<span>ventory</span>
         </span>
       </div>
 
@@ -49,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          className="w-full h-7 px-2.5 rounded-md bg-secondary/80 hover:bg-secondary border border-border/40 text-muted-foreground text-[11px] flex items-center justify-between transition-colors group"
+          className="w-full h-9 px-3 rounded-lg bg-muted hover:bg-accent border border-input text-muted-foreground text-xs flex items-center justify-between transition-colors group"
         >
           <div className="flex items-center gap-2 truncate">
             <Search className="h-3 w-3 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
@@ -67,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={onOpenNewTaskModal}
           variant="outline"
           size="sm"
-          className="h-7 px-2.5 text-[11px] font-medium rounded-md bg-secondary/70 hover:bg-secondary text-foreground border-border/80 gap-1"
+          className="h-9 px-3 text-xs gap-1.5"
         >
           <Plus className="h-3 w-3 text-muted-foreground" />
           <span>{t.header.quickTask}</span>
@@ -76,7 +66,7 @@ export const Header: React.FC<HeaderProps> = ({
         <Button
           onClick={onOpenNewProjectModal}
           size="sm"
-          className="h-7 px-2.5 text-[11px] font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 gap-1 shadow-2xs"
+          className="h-9 px-3 text-xs gap-1.5"
         >
           <Plus className="h-3 w-3" />
           <span>{t.header.quickProject}</span>
@@ -84,13 +74,25 @@ export const Header: React.FC<HeaderProps> = ({
 
         <div className="w-px h-4 bg-border/70 mx-1" />
 
+        {/* Language Toggle */}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={toggleLanguage}
+          title={isRTL ? 'تغيير اللغة إلى English' : 'Switch language to العربية'}
+          className="h-9 px-2 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground gap-1.5"
+        >
+          <Languages className="h-3.5 w-3.5" />
+          <span className="font-mono text-[11px]">{isRTL ? 'EN' : 'عربي'}</span>
+        </Button>
+
         {/* Theme Toggle */}
         <Button
           variant="ghost"
           size="icon"
           onClick={onToggleTheme}
           title={t.header.themeToggle}
-          className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+          className="h-9 w-9 rounded-lg text-muted-foreground hover:text-foreground"
         >
           {theme === 'dark' ? (
             <Sun className="h-3.5 w-3.5" />
@@ -106,7 +108,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={onNavigateToSettings}
           title={t.header.settings}
           className={cn(
-            'h-7 w-7 rounded-md transition-colors',
+            'h-9 w-9 rounded-lg transition-colors',
             isSettingsActive
               ? 'bg-secondary text-foreground font-semibold'
               : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'

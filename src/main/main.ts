@@ -1,15 +1,32 @@
 import { app, BrowserWindow, nativeImage } from 'electron';
 import path from 'path';
+import fs from 'fs';
 import { createMainWindow } from './window';
 import { initDatabase } from './database/client';
 import { registerAllIpcHandlers } from './ipc';
 
-app.setName('منجز');
+// Use Devventory profile path, migrating existing profile from 'منجز' if present.
+const appData = app.getPath('appData');
+const profilePath = path.join(appData, 'devventory');
+const legacyProfilePath = path.join(appData, 'منجز');
+
+if (!fs.existsSync(profilePath) && fs.existsSync(legacyProfilePath)) {
+  try {
+    fs.cpSync(legacyProfilePath, profilePath, { recursive: true });
+    console.log('🔄 Migrated user data from legacy profile to Devventory profile.');
+  } catch (err) {
+    console.error('Failed to copy legacy profile, continuing:', err);
+  }
+}
+
+fs.mkdirSync(profilePath, { recursive: true });
+app.setPath('userData', profilePath);
+app.setName('Devventory');
 
 let mainWindow: BrowserWindow | null = null;
 
 async function bootstrap() {
-  console.log('🚀 Starting Main Process for منجز...');
+  console.log('🚀 Starting Devventory...');
 
   // Set macOS dock icon
   if (process.platform === 'darwin' && app.dock) {

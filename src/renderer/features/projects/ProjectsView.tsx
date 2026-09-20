@@ -1,17 +1,19 @@
+import { projectsRepository } from '@/features/projects/data/projects.repository';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
-import { FolderKanban, Plus, Search, Globe, Code, Trash2, Edit } from 'lucide-react';
+import { FolderKanban, Plus, Search, Globe, Trash2, Edit } from 'lucide-react';
 import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import { Project, ProjectStatus } from '@shared/types/project.types';
+import { Project, ProjectStatus } from '@shared/features/projects/project.types';
 import { formatRelativeTime } from '../../lib/formatters';
 import { formatDate } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
-import { OpenInAppMenu } from '../../components/projects/OpenInAppMenu';
+import { OpenInAppMenu } from '@/components/common/OpenInAppMenu';
 import { getPriorityLabel } from '../../lib/utils';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { projectStatusDot, projectStatusLabel } from '../../lib/entity-labels';
 
 interface ProjectsViewProps {
   onSelectProject: (projectId: number) => void;
@@ -37,7 +39,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const res = await window.api.projects.getAll();
+      const res = await projectsRepository.getAll();
       if (!res.success) throw new Error(res.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (res.success && res.data) setProjectsList(res.data);
     } catch (err: any) {
@@ -56,29 +58,19 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (p.folderPath && p.folderPath.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesSearch && (statusFilter === 'all' || p.status === statusFilter);
+      (p.folderPath && p.folderPath.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (p.clientName && p.clientName.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesStatus = statusFilter === 'all' || (statusFilter === 'waiting' ? p.status.startsWith('waiting_') : p.status === statusFilter);
+    return matchesSearch && matchesStatus;
   });
 
-  const statusLabel = (s: ProjectStatus) =>
-  ({
-    active: t.common.active,
-    paused: t.common.paused,
-    completed: t.common.completed,
-    archived: t.common.archived,
-  }[s] || s);
-
-  const statusColor = (s: ProjectStatus) =>
-  ({
-    active: 'bg-emerald-500',
-    paused: 'bg-amber-500',
-    completed: 'bg-primary',
-    archived: 'bg-muted-foreground',
-  }[s] || 'bg-muted-foreground');
+  const statusLabel = (s: ProjectStatus) => projectStatusLabel(s, isRTL);
+  const statusColor = (s: ProjectStatus) => projectStatusDot(s);
 
   const tabs = [
     { id: 'all', label: t.projects.filterAll },
     { id: 'active', label: t.projects.filterActive },
+    { id: 'waiting', label: isRTL ? 'بانتظار' : 'Waiting' },
     { id: 'paused', label: t.projects.filterPaused },
     { id: 'completed', label: t.projects.filterCompleted },
     { id: 'archived', label: t.projects.filterArchived },
@@ -133,6 +125,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                           {project.description}
                         </p>
                       )}
+                      {project.clientName && <p className="text-[10px] text-muted-foreground mt-0.5">{isRTL ? 'العميل:' : 'Client:'} {project.clientName}</p>}
                     </td>
                     <td className="py-2.5 px-4">
                       <span className="inline-flex items-center gap-1.5 text-[11px]">
@@ -154,17 +147,12 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                     </td>
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-1.5">
-                        {project.repoFrontend && (
-                          <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 font-mono">
-                            <Code className="h-3 w-3" /> FE
-                          </span>
-                        )}
                         {project.liveUrl && (
                           <span className="text-[10px] text-emerald-500 flex items-center gap-0.5 font-mono">
                             <Globe className="h-3 w-3" /> Live
                           </span>
                         )}
-                        {!project.repoFrontend && !project.liveUrl && (
+                        {!project.liveUrl && (
                           <span className="text-[10px] text-muted-foreground">—</span>
                         )}
                       </div>

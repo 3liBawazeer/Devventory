@@ -1,3 +1,4 @@
+import { appsRepository } from '@/features/apps/data/apps.repository';
 import { useEffect, useState } from 'react';
 
 export function useAppNames(projectIds: number[]) {
@@ -7,7 +8,7 @@ export function useAppNames(projectIds: number[]) {
     let active = true;
     setNames(new Map());
     const ids = key ? key.split(',').map(Number) : [];
-    Promise.allSettled(ids.map((id) => window.api.apps.getAll(id))).then((results) => {
+    Promise.allSettled(ids.map((id) => appsRepository.getAll(id))).then((results) => {
       const next = new Map<number, string>();
       for (const result of results) {
         if (result.status === 'fulfilled' && result.value.success) {

@@ -4,6 +4,7 @@ import { Language, translations, TranslationSchema } from './translations';
 interface LanguageContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
+  toggleLanguage: () => void;
   dir: 'rtl' | 'ltr';
   isRTL: boolean;
   t: TranslationSchema;
@@ -13,7 +14,7 @@ const LanguageContext = createContext<LanguageContextType | null>(null);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('monjez_language');
+    const saved = localStorage.getItem('devventory_language') || localStorage.getItem('monjez_language');
     return saved === 'en' || saved === 'ar' ? saved : 'ar'; // Arabic is primary/default
   });
 
@@ -21,7 +22,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const dir = isRTL ? 'rtl' : 'ltr';
 
   useEffect(() => {
-    localStorage.setItem('monjez_language', language);
+    localStorage.setItem('devventory_language', language);
     document.documentElement.lang = language;
     document.documentElement.dir = dir;
     document.body.dir = dir;
@@ -42,10 +43,14 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLanguageState(lang);
   };
 
+  const toggleLanguage = () => {
+    setLanguageState((prev) => (prev === 'ar' ? 'en' : 'ar'));
+  };
+
   const t = translations[language];
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, dir, isRTL, t }}>
+    <LanguageContext.Provider value={{ language, setLanguage, toggleLanguage, dir, isRTL, t }}>
       <div dir={dir} className={isRTL ? 'dir-rtl' : 'dir-ltr'}>
         {children}
       </div>

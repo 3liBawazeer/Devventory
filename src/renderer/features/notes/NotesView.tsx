@@ -1,6 +1,8 @@
-import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
+import { notesRepository } from '@/features/notes/data/notes.repository';
+import { projectsRepository } from '@/features/projects/data/projects.repository';
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '@/components/common/ProjectFilter';
 import { issueStatusLabel, noteTypeLabel, billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
-import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { EntityScopeBadge } from '@/components/common/EntityScopeBadge';
 import { useAppNames } from '../../hooks/useAppNames';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
@@ -10,7 +12,7 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import { Note } from '@shared/types/note.types';
+import { Note } from '@shared/features/notes/note.types';
 import { formatRelativeTime } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 
@@ -41,8 +43,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
     setLoadError(null);
     try {
       const [notesRes, projRes] = await Promise.all([
-        window.api.notes.getAll(),
-        window.api.projects.getAll(),
+        notesRepository.getAll(),
+        projectsRepository.getAll(),
       ]);
       if (!notesRes.success) throw new Error(notesRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
@@ -64,7 +66,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const handleTogglePin = async (id: number) => {
     try {
-      await window.api.notes.togglePin(id);
+      await notesRepository.togglePin(id);
       fetchNotesData();
     } catch (err: any) {
       console.error(err);
@@ -73,7 +75,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const handleDeleteNote = async (id: number) => {
     try {
-      await window.api.notes.delete(id);
+      await notesRepository.delete(id);
       fetchNotesData();
     } catch (err: any) {
       console.error(err);

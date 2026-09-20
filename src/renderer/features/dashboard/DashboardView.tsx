@@ -1,3 +1,4 @@
+import { dashboardRepository } from '@/features/dashboard/data/dashboard.repository';
 import { PageHeader, LoadingState, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import {
@@ -13,10 +14,12 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { DashboardData } from '@shared/types/dashboard.types';
+import { DashboardData } from '@shared/features/dashboard/dashboard.types';
 import { formatCurrency, formatRelativeTime, formatDate } from '../../lib/formatters';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { getPriorityLabel, cn } from '../../lib/utils';
+import { OpenInAppMenu } from '@/components/common/OpenInAppMenu';
+import { projectStatusLabel } from '../../lib/entity-labels';
 
 interface DashboardViewProps {
   onNavigateToProject: (projectId: number | null, tab?: 'tasks' | 'services' | 'issues' | 'notes') => void;
@@ -38,7 +41,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const res = await window.api.dashboard.getData();
+      const res = await dashboardRepository.getData();
       if (!res.success) throw new Error(res.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (res.success && res.data) {
         setData(res.data);
@@ -70,6 +73,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     upcomingRenewals,
     recentActivities,
     projectOverviews,
+    recentlyUpdatedProjects,
   } = data;
 
   return (
@@ -80,7 +84,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </PageHeader>
 
       {/* Metric Cards Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
         {[
           { icon: FolderKanban, label: t.dashboard.metrics.projects, value: `${metrics.activeProjects}/${metrics.totalProjects}` },
           { icon: CheckSquare, label: t.dashboard.metrics.pendingTasks, value: metrics.pendingTasks },
@@ -91,7 +95,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ].map((m, i) => (
           <div
             key={i}
-            className="bg-card border border-border/70 rounded-xl p-3.5 shadow-card hover:shadow-elevated transition-all duration-300 ease-out"
+            className="desktop-panel bg-card rounded-md p-4"
           >
             <div className="flex items-center gap-2 mb-1.5">
               {m.icon && <m.icon className="h-3.5 w-3.5 text-muted-foreground" />}
@@ -105,9 +109,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
         {/* Left 3 cols */}
-        <div className="lg:col-span-3 space-y-4">
+        <div className="xl:col-span-3 min-w-0 space-y-4">
           {/* My Focus */}
           {(overdueTasks.length > 0 || todaysTasks.length > 0) && (
             <Card>
@@ -231,7 +235,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Right 2 cols */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="xl:col-span-2 min-w-0 space-y-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between py-3 px-4 border-b border-border/40">
+              <div className="flex items-center gap-2"><FolderKanban className="h-3.5 w-3.5 text-primary" /><CardTitle className="text-xs">{isRTL ? 'آخر المشاريع' : 'Recent projects'}</CardTitle></div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {recentlyUpdatedProjects.length === 0 ? <p className="py-8 text-center text-[11px] text-muted-foreground">{isRTL ? 'لا توجد مشاريع بعد' : 'No projects yet'}</p> : <div className="divide-y divide-border/40">
+                {recentlyUpdatedProjects.map((project) => <div key={project.id} onClick={() => onNavigateToProject(project.id)} className="group px-4 py-3 hover:bg-secondary/60 cursor-pointer transition-colors space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0"><p className="text-xs font-bold truncate">{project.name}</p><p className="text-[10px] text-muted-foreground">{projectStatusLabel(project.status, isRTL)}{project.clientName ? ` • ${project.clientName}` : ''}</p></div>
+                    {project.folderPath && <div onClick={(event) => event.stopPropagation()}><OpenInAppMenu folderPath={project.folderPath} variant="compact" /></div>}
+                  </div>
+                </div>)}
+              </div>}
+            </CardContent>
+          </Card>
+
           {/* Renewals */}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between py-3 px-4 border-b border-border/40">

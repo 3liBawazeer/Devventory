@@ -1,3 +1,4 @@
+import { searchRepository } from '@/features/search/data/search.repository';
 import React, { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
 import {
@@ -10,7 +11,7 @@ import {
   Link as LinkIcon,
   Plus,
 } from 'lucide-react';
-import { GlobalSearchResults, SearchResultItem } from '@shared/types/search.types';
+import { GlobalSearchResults, SearchResultItem } from '@shared/features/search/search.types';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface CommandPaletteProps {
@@ -66,7 +67,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     const timer = setTimeout(async () => {
       try {
-        const res = await window.api.search.global(query);
+        const res = await searchRepository.global(query);
         if (res.success && res.data) {
           setResults(res.data);
         }

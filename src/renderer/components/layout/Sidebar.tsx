@@ -1,3 +1,4 @@
+import { projectsRepository } from '@/features/projects/data/projects.repository';
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -15,8 +16,9 @@ import {
 import { cn } from '../../lib/utils';
 import { useSidebar } from '../ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
-import { Project, ProjectStatus } from '@shared/types/project.types';
+import { Project, ProjectStatus } from '@shared/features/projects/project.types';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { projectStatusDot } from '../../lib/entity-labels';
 
 export type NavView =
   | 'dashboard'
@@ -54,7 +56,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [projectsList, setProjectsList] = useState<Project[]>([]);
 
   useEffect(() => {
-    window.api.projects.getAll().then((res) => {
+    projectsRepository.getAll().then((res) => {
       if (res.success && res.data) {
         setProjectsList(res.data);
       }
@@ -62,17 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [refreshTrigger, selectedProjectId]);
 
   const statusDotColor = (s: ProjectStatus) => {
-    switch (s) {
-      case 'active':
-        return 'bg-emerald-500';
-      case 'paused':
-        return 'bg-amber-500';
-      case 'completed':
-        return 'bg-primary';
-      case 'archived':
-      default:
-        return 'bg-muted-foreground';
-    }
+    return projectStatusDot(s);
   };
 
   const isProjectDetailActive = currentView === 'project_detail';
@@ -80,9 +72,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={cn(
-        'relative bg-card flex flex-col justify-between h-full select-none shrink-0 transition-all duration-300 ease-out',
-        isRTL ? 'border-l border-border/70' : 'border-r border-border/70',
-        open ? 'w-60' : 'w-12'
+        'workspace-sidebar relative flex flex-col justify-between h-full select-none shrink-0 transition-all duration-200 ease-out',
+        isRTL ? 'border-l border-border' : 'border-r border-border',
+        open ? 'w-60' : 'w-14'
       )}
     >
       {/* Floating Border Toggle Button */}
@@ -116,7 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </button>
 
-      <div className="p-2 space-y-2 overflow-hidden flex-1 flex flex-col min-h-0">
+      <div className="p-3 space-y-4 overflow-hidden flex-1 flex flex-col min-h-0">
         {/* Sidebar Header */}
         <div className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider font-mono shrink-0">
           {open && <span className="truncate">{t.sidebar.commandCenter}</span>}
@@ -131,6 +123,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('dashboard')}
+                aria-current={isActive ? 'page' : undefined}
                 className={cn(
                   'w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start',
                   open ? 'px-2.5 gap-2.5' : 'justify-center px-0',
@@ -164,6 +157,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('projects')}
+                aria-current={isActive ? 'page' : undefined}
                 className={cn(
                   'w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start',
                   open ? 'px-2.5 gap-2.5' : 'justify-center px-0',
@@ -244,7 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         type="button"
                         onClick={() => onSelectProject(p.id)}
                         className={cn(
-                          'w-full h-7.5 px-2 rounded-md text-xs font-medium flex items-center justify-between transition-colors text-start group',
+                          'w-full h-8 px-2 rounded-md text-xs font-medium flex items-center justify-between transition-colors text-start group',
                           isSelected
                             ? 'bg-secondary font-bold text-foreground border border-border/60'
                             : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
@@ -315,7 +309,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             className={cn(
                               'w-full h-6 px-2 rounded text-[11px] flex items-center gap-2 transition-colors text-start',
                               activeProjectTab === 'services'
-                                ? 'bg-purple-500/10 text-purple-400 font-bold'
+                                ? 'bg-primary/10 text-primary font-bold'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
                             )}
                           >
@@ -329,7 +323,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             className={cn(
                               'w-full h-6 px-2 rounded text-[11px] flex items-center gap-2 transition-colors text-start',
                               activeProjectTab === 'issues'
-                                ? 'bg-rose-500/10 text-rose-400 font-bold'
+                                ? 'bg-primary/10 text-primary font-bold'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
                             )}
                           >
@@ -343,7 +337,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             className={cn(
                               'w-full h-6 px-2 rounded text-[11px] flex items-center gap-2 transition-colors text-start',
                               activeProjectTab === 'notes'
-                                ? 'bg-amber-500/10 text-amber-400 font-bold'
+                                ? 'bg-primary/10 text-primary font-bold'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
                             )}
                           >

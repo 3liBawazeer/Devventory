@@ -1,3 +1,4 @@
+import { projectsRepository } from '@/features/projects/data/projects.repository';
 import { TasksView } from './features/tasks/TasksView';
 import { IssuesView } from './features/issues/IssuesView';
 import { NotesView } from './features/notes/NotesView';
@@ -11,14 +12,14 @@ import { ProjectDetailView } from './features/projects/ProjectDetailView';
 import { NoteEditorView } from './features/notes/NoteEditorView';
 import { SettingsView } from './features/settings/SettingsView';
 import { CommandPalette } from './components/common/CommandPalette';
-import { NewProjectModal } from './components/modals/NewProjectModal';
-import { NewTaskModal } from './components/modals/NewTaskModal';
-import { NewIssueModal } from './components/modals/NewIssueModal';
-import { NewServiceModal } from './components/modals/NewServiceModal';
+import { NewProjectModal } from '@/features/projects/components/NewProjectModal';
+import { NewTaskModal } from '@/features/tasks/components/NewTaskModal';
+import { NewIssueModal } from '@/features/issues/components/NewIssueModal';
+import { NewServiceModal } from '@/features/services/components/NewServiceModal';
 import { DeleteConfirmDialog } from './components/common/DeleteConfirmDialog';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { Note } from '@shared/types/note.types';
-import { Project } from '@shared/types/project.types';
+import { Note } from '@shared/features/notes/note.types';
+import { Project } from '@shared/features/projects/project.types';
 import { useLanguage } from './lib/i18n/LanguageContext';
 import { cn } from './lib/utils';
 
@@ -32,7 +33,7 @@ export const App: React.FC = () => {
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
   const [activeProjectTab, setActiveProjectTab] = useState<ProjectTab>('apps');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('monjez_theme');
+    const saved = localStorage.getItem('devventory_theme') || localStorage.getItem('monjez_theme');
     return saved === 'light' || saved === 'dark' ? saved : 'dark';
   });
 
@@ -165,7 +166,7 @@ export const App: React.FC = () => {
   const handleDeleteProjectConfirm = async () => {
     if (!deleteTarget) return;
     try {
-      await window.api.projects.delete(deleteTarget.id);
+      await projectsRepository.delete(deleteTarget.id);
       if (selectedProjectId === deleteTarget.id) {
         setCurrentView('projects');
         setSelectedProjectId(null);
@@ -228,7 +229,7 @@ export const App: React.FC = () => {
           />
 
           {/* Scrollable View Area */}
-          <main className="flex-1 overflow-y-auto bg-background flex flex-col">
+          <main className="flex-1 min-w-0 overflow-y-auto bg-background flex flex-col">
             {currentView === 'dashboard' && (
               <DashboardView
                 key={`dashboard-${refreshKey}`}

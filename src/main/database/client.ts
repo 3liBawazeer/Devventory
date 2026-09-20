@@ -52,11 +52,18 @@ function createTablesIfNotExist(sqlite: Database.Database) {
       status TEXT NOT NULL DEFAULT 'active',
       priority TEXT NOT NULL DEFAULT 'medium',
       folder_path TEXT,
-      repo_frontend TEXT,
-      repo_backend TEXT,
       live_url TEXT,
       staging_url TEXT,
       documentation_url TEXT,
+      client_name TEXT,
+      client_company TEXT,
+      client_phone TEXT,
+      client_email TEXT,
+      agreed_amount REAL NOT NULL DEFAULT 0,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      delivery_date TEXT,
+      credentials_reference TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       last_activity_at TEXT NOT NULL
@@ -192,6 +199,8 @@ function createTablesIfNotExist(sqlite: Database.Database) {
       run_command TEXT,
       tech_stack TEXT,
       notes TEXT,
+      current_branch TEXT,
+      production_branch TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -266,6 +275,33 @@ function createTablesIfNotExist(sqlite: Database.Database) {
     const projectsInfo = sqlite.pragma('table_info(projects)') as any[];
     if (!projectsInfo.some((col: any) => col.name === 'folder_path')) {
       sqlite.exec(`ALTER TABLE projects ADD COLUMN folder_path TEXT;`);
+    }
+    const projectColumns: Record<string, string> = {
+      client_name: 'TEXT',
+      client_company: 'TEXT',
+      client_phone: 'TEXT',
+      client_email: 'TEXT',
+      agreed_amount: 'REAL NOT NULL DEFAULT 0',
+      paid_amount: 'REAL NOT NULL DEFAULT 0',
+      currency: "TEXT NOT NULL DEFAULT 'USD'",
+      delivery_date: 'TEXT',
+      credentials_reference: 'TEXT',
+    };
+    for (const [name, definition] of Object.entries(projectColumns)) {
+      if (!projectsInfo.some((col: any) => col.name === name)) {
+        sqlite.exec(`ALTER TABLE projects ADD COLUMN ${name} ${definition};`);
+      }
+    }
+
+    const appsInfo = sqlite.pragma('table_info(project_apps)') as any[];
+    const appColumns: Record<string, string> = {
+      current_branch: 'TEXT',
+      production_branch: 'TEXT',
+    };
+    for (const [name, definition] of Object.entries(appColumns)) {
+      if (!appsInfo.some((col: any) => col.name === name)) {
+        sqlite.exec(`ALTER TABLE project_apps ADD COLUMN ${name} ${definition};`);
+      }
     }
 
     const tasksInfo = sqlite.pragma('table_info(tasks)') as any[];

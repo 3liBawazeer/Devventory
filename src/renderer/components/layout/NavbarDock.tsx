@@ -12,7 +12,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import logoImg from '../../assets/logo.png';
+import logoOutline from '../../assets/devventory-logo-outline.png';
 
 export type NavView =
   | 'dashboard'
@@ -56,9 +56,11 @@ export const NavbarDock: React.FC<NavbarDockProps> = ({
     <header className="sticky top-0 z-50 bg-card border-b border-border h-11 flex items-center px-4 shrink-0">
       <div className="flex items-center justify-between w-full gap-4">
         {/* Brand */}
-        <div className="flex items-center gap-2 shrink-0">
-          <img src={logoImg} alt="منجز" className="h-6 w-6 rounded-md object-cover" />
-          <span className="font-black text-xs text-foreground font-mono tracking-tight">منجز</span>
+        <div className="flex items-center gap-2.5 shrink-0 select-none">
+          <div className="h-7 w-7 rounded-lg bg-slate-900/95 dark:bg-slate-900/60 border border-border/80 p-1 flex items-center justify-center shadow-xs">
+            <img src={logoOutline} alt="Devventory" className="h-full w-full object-contain" />
+          </div>
+          <span dir="ltr" className="font-bold text-sm text-foreground tracking-tight">Devventory</span>
         </div>
 
         {/* Nav Tabs */}

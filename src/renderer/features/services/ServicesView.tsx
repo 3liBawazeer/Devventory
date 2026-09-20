@@ -1,6 +1,9 @@
-import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
+import { systemGateway } from '@/core/system.gateway';
+import { servicesRepository } from '@/features/services/data/services.repository';
+import { projectsRepository } from '@/features/projects/data/projects.repository';
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '@/components/common/ProjectFilter';
 import { issueStatusLabel, noteTypeLabel, billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
-import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { EntityScopeBadge } from '@/components/common/EntityScopeBadge';
 import { useAppNames } from '../../hooks/useAppNames';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
@@ -10,7 +13,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/ca
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import { ServiceItem } from '@shared/types/service.types';
+import { ServiceItem } from '@shared/features/services/service.types';
 import { formatCurrency, formatDate } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 
@@ -33,7 +36,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [servRes, projRes] = await Promise.all([window.api.services.getAll(), window.api.projects.getAll()]);
+      const [servRes, projRes] = await Promise.all([servicesRepository.getAll(), projectsRepository.getAll()]);
       if (!servRes.success) throw new Error(servRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (servRes.success) setServicesList(servRes.data || []);
@@ -57,7 +60,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
   const handleDelete = async (id: number) => {
     if (!confirm('هل أنت متأكد من رغبتك في حذف هذه الخدمة؟')) return;
     try {
-      await window.api.services.delete(id);
+      await servicesRepository.delete(id);
       fetchServicesData();
     } catch (err: any) {
       console.error('Failed to delete service:', err);
@@ -127,7 +130,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                       <td className="py-2.5 px-4">
                         {s.dashboardUrl ? (
                           <button
-                            onClick={() => window.api.system.openExternal(s.dashboardUrl!)}
+                            onClick={() => systemGateway.openExternal(s.dashboardUrl!)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-secondary hover:bg-primary/10 hover:text-primary text-[10px] border border-border/40 transition-colors font-medium cursor-pointer"
                             title={s.dashboardUrl}
                           >

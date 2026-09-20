@@ -1,16 +1,22 @@
+import { systemGateway } from '@/core/system.gateway';
+import { appsRepository } from '@/features/apps/data/apps.repository';
+import { servicesRepository } from '@/features/services/data/services.repository';
+import { issuesRepository } from '@/features/issues/data/issues.repository';
+import { notesRepository } from '@/features/notes/data/notes.repository';
+import { tasksRepository } from '@/features/tasks/data/tasks.repository';
+import { projectsRepository } from '@/features/projects/data/projects.repository';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator } from '../../components/ui/select';
 import { PageHeader } from '../../components/common/PageLayout';
-import { IssueNoteLinkModal } from '../../components/modals/IssueNoteLinkModal';
+import { IssueNoteLinkModal } from '@/features/issues/components/IssueNoteLinkModal';
 import { AppScopeFilter, appIdForScope, matchesAppScope } from '../../lib/app-scope';
-import { billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
+import { billingCycleLabel, projectStatusDot, projectStatusLabel, serviceStatusLabel } from '../../lib/entity-labels';
 import { AppDetailView } from '../apps/AppDetailView';
-import { NewIssueModal } from '../../components/modals/NewIssueModal';
-import { NewTaskModal } from '../../components/modals/NewTaskModal';
+import { NewIssueModal } from '@/features/issues/components/NewIssueModal';
+import { NewTaskModal } from '@/features/tasks/components/NewTaskModal';
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowLeft,
-  Github,
   Globe,
   Plus,
   Server,
@@ -38,22 +44,28 @@ import {
   Code,
   Terminal,
   Filter,
+  User,
+  WalletCards,
+  Mail,
+  Phone,
+  Activity,
+  RefreshCw,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardContent } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
-import { Project, ProjectStatus } from '@shared/types/project.types';
-import { Task, TaskStatus } from '@shared/types/task.types';
-import { Note } from '@shared/types/note.types';
-import { Issue } from '@shared/types/issue.types';
-import { ServiceItem } from '@shared/types/service.types';
-import { ProjectApp, AppType } from '@shared/types/app.types';
+import { Project, ProjectStatus } from '@shared/features/projects/project.types';
+import { Task, TaskStatus } from '@shared/features/tasks/task.types';
+import { Note } from '@shared/features/notes/note.types';
+import { Issue } from '@shared/features/issues/issue.types';
+import { ServiceItem } from '@shared/features/services/service.types';
+import { ProjectApp, AppType } from '@shared/features/apps/app.types';
 import { formatCurrency, formatDate, formatRelativeTime } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
-import { OpenInAppMenu } from '../../components/projects/OpenInAppMenu';
-import { ServiceDetailsModal } from '../../components/modals/ServiceDetailsModal';
-import { NewServiceModal } from '../../components/modals/NewServiceModal';
+import { OpenInAppMenu } from '@/components/common/OpenInAppMenu';
+import { ServiceDetailsModal } from '@/features/services/components/ServiceDetailsModal';
+import { NewServiceModal } from '@/features/services/components/NewServiceModal';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import {
   DropdownMenu,
@@ -61,10 +73,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
-import { NewAppModal } from '@/components/modals/NewAppModal';
+import { NewAppModal } from '@/features/apps/components/NewAppModal';
 import { getPriorityLabel } from '../../lib/utils';
+import { ActivityLog } from '@shared/features/activity/activity.types';
 
-export type TabType = 'apps' | 'tasks' | 'services' | 'issues' | 'notes';
+export type TabType = 'activity' | 'apps' | 'tasks' | 'services' | 'issues' | 'notes';
 
 interface ProjectDetailViewProps {
   projectId: number;
@@ -81,7 +94,7 @@ interface ProjectDetailViewProps {
   onOpenLinkModalForProject?: (projectId: number) => void;
   onConvertNoteToTask: (note: Note) => void;
   onSwitchProject?: (newProjectId: number) => void;
-  onTabChange?: (tab: TabType) => void;
+  onTabChange?: (tab: Exclude<TabType, 'activity'>) => void;
 }
 
 export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
@@ -109,6 +122,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [allIssues, setIssues] = useState<Issue[]>([]);
   const [linkingIssue, setLinkingIssue] = useState<Issue | null>(null);
   const [allServices, setServices] = useState<ServiceItem[]>([]);
+  const [projectActivities, setProjectActivities] = useState<ActivityLog[]>([]);
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [isLoading, setIsLoading] = useState(true);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -152,8 +166,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   // Targeted, silent background fetchers
   const refreshTasks = async () => {
     try {
-      const res = await window.api.tasks.getAll(projectId);
+      const res = await tasksRepository.getAll(projectId);
       if (res.success) setTasks(res.data || []);
+      void refreshActivities();
     } catch (err) {
       console.error('Failed to refresh tasks:', err);
     }
@@ -161,8 +176,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const refreshNotes = async () => {
     try {
-      const res = await window.api.notes.getAll(projectId);
+      const res = await notesRepository.getAll(projectId);
       if (res.success) setNotes(res.data || []);
+      void refreshActivities();
     } catch (err) {
       console.error('Failed to refresh notes:', err);
     }
@@ -170,8 +186,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const refreshIssues = async () => {
     try {
-      const res = await window.api.issues.getAll(projectId);
+      const res = await issuesRepository.getAll(projectId);
       if (res.success) setIssues(res.data || []);
+      void refreshActivities();
     } catch (err) {
       console.error('Failed to refresh issues:', err);
     }
@@ -179,8 +196,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const refreshServices = async () => {
     try {
-      const res = await window.api.services.getAll(projectId);
+      const res = await servicesRepository.getAll(projectId);
       if (res.success) setServices(res.data || []);
+      void refreshActivities();
     } catch (err) {
       console.error('Failed to refresh services:', err);
     }
@@ -188,16 +206,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const refreshApps = async () => {
     try {
-      const res = await window.api.apps.getAll(projectId);
+      const res = await appsRepository.getAll(projectId);
       if (res.success) setApps(res.data || []);
+      void refreshActivities();
     } catch (err) {
       console.error('Failed to refresh apps:', err);
     }
   };
 
+  const refreshActivities = async () => {
+    try {
+      const res = await projectsRepository.getActivities(projectId, 30);
+      if (res.success) setProjectActivities(res.data || []);
+    } catch (err) {
+      console.error('Failed to refresh project activity:', err);
+    }
+  };
+
   const refreshProject = async () => {
     try {
-      const res = await window.api.projects.getById(projectId);
+      const res = await projectsRepository.getById(projectId);
       if (res.success) setProject(res.data);
     } catch (err) {
       console.error('Failed to refresh project:', err);
@@ -207,14 +235,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const loadData = async (showLoading = false) => {
     if (showLoading) setIsLoading(true);
     try {
-      const [projRes, allProjRes, appsRes, tasksRes, notesRes, issuesRes, servRes] = await Promise.all([
-        window.api.projects.getById(projectId),
-        window.api.projects.getAll(),
-        window.api.apps.getAll(projectId),
-        window.api.tasks.getAll(projectId),
-        window.api.notes.getAll(projectId),
-        window.api.issues.getAll(projectId),
-        window.api.services.getAll(projectId),
+      const [projRes, allProjRes, appsRes, tasksRes, notesRes, issuesRes, servRes, activitiesRes] = await Promise.all([
+        projectsRepository.getById(projectId),
+        projectsRepository.getAll(),
+        appsRepository.getAll(projectId),
+        tasksRepository.getAll(projectId),
+        notesRepository.getAll(projectId),
+        issuesRepository.getAll(projectId),
+        servicesRepository.getAll(projectId),
+        projectsRepository.getActivities(projectId, 30),
       ]);
 
       if (projRes.success) setProject(projRes.data);
@@ -224,6 +253,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       if (notesRes.success) setNotes(notesRes.data || []);
       if (issuesRes.success) setIssues(issuesRes.data || []);
       if (servRes.success) setServices(servRes.data || []);
+      if (activitiesRes.success) setProjectActivities(activitiesRes.data || []);
     } catch (err) {
       console.error('Failed to load project details:', err);
     } finally {
@@ -249,19 +279,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
-    onTabChange?.(tab);
+    if (tab !== 'activity') onTabChange?.(tab);
   };
 
   const handleLinkOrChangeFolder = async () => {
     try {
-      if (!window.api?.system?.selectFolder) {
+      if (!systemGateway.canSelectFolder()) {
         alert('يرجى إعادة تشغيل التطبيق لتحديث إعدادات النظام.');
         return;
       }
-      const res = await window.api.system.selectFolder();
+      const res = await systemGateway.selectFolder();
       if (res && res.success && res.folderPath && project) {
         setProject((prev: any) => (prev ? { ...prev, folderPath: res.folderPath } : prev));
-        await window.api.projects.update({
+        await projectsRepository.update({
           id: project.id,
           folderPath: res.folderPath,
         });
@@ -290,7 +320,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     );
 
     try {
-      await window.api.tasks.update({ id: task.id, status: nextStatus });
+      await tasksRepository.update({ id: task.id, status: nextStatus });
+      void refreshActivities();
     } catch (err) {
       console.error('Failed to toggle task:', err);
       refreshTasks();
@@ -304,7 +335,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
     setIsCreatingTask(true);
     try {
-      const res = await window.api.tasks.create({
+      const res = await tasksRepository.create({
         projectId,
         appId: creationAppId,
         title,
@@ -333,7 +364,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       prev.map((n) => (n.id === noteId ? { ...n, isPinned: !n.isPinned } : n))
     );
     try {
-      await window.api.notes.togglePin(noteId);
+      await notesRepository.togglePin(noteId);
       refreshNotes();
     } catch (err) {
       console.error('Failed to toggle note pin:', err);
@@ -344,7 +375,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const handleDeleteTask = async (id: number) => {
     setTasks((prev) => prev.filter((t) => t.id !== id));
     try {
-      await window.api.tasks.delete(id);
+      await tasksRepository.delete(id);
       refreshTasks();
     } catch (err) {
       console.error('Failed to delete task:', err);
@@ -355,7 +386,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const handleDeleteNote = async (id: number) => {
     setNotes((prev) => prev.filter((n) => n.id !== id));
     try {
-      await window.api.notes.delete(id);
+      await notesRepository.delete(id);
       refreshNotes();
     } catch (err) {
       console.error('Failed to delete note:', err);
@@ -369,7 +400,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       prev.map((i) => (i.id === issue.id ? { ...i, status: nextStatus } : i))
     );
     try {
-      await window.api.issues.update({
+      await issuesRepository.update({
         id: issue.id,
         status: nextStatus,
       });
@@ -383,7 +414,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const handleDeleteIssue = async (id: number) => {
     setIssues((prev) => prev.filter((i) => i.id !== id));
     try {
-      await window.api.issues.delete(id);
+      await issuesRepository.delete(id);
       refreshIssues();
     } catch (err) {
       console.error('Failed to delete issue:', err);
@@ -399,7 +430,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       setSelectedService(null);
     }
     try {
-      await window.api.services.delete(id);
+      await servicesRepository.delete(id);
       refreshServices();
     } catch (err) {
       console.error('Failed to delete service:', err);
@@ -409,7 +440,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const openExternal = (url?: string | null) => {
     if (url) {
-      window.api.system.openExternal(url);
+      systemGateway.openExternal(url);
     }
   };
 
@@ -438,21 +469,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     }
   }
 
-  const statusLabel = (s: ProjectStatus) =>
-  ({
-    active: t.common.active,
-    paused: t.common.paused,
-    completed: t.common.completed,
-    archived: t.common.archived,
-  }[s] || s);
-
-  const statusColor = (s: ProjectStatus) =>
-  ({
-    active: 'bg-emerald-500',
-    paused: 'bg-amber-500',
-    completed: 'bg-primary',
-    archived: 'bg-muted-foreground',
-  }[s] || 'bg-muted-foreground');
+  const statusLabel = (s: ProjectStatus) => projectStatusLabel(s, isRTL);
+  const statusColor = (s: ProjectStatus) => projectStatusDot(s);
+  const activityDotColor = (actionType: string) => {
+    if (actionType.startsWith('deleted_')) return 'bg-rose-500';
+    if (actionType.startsWith('created_') || actionType.startsWith('added_')) return 'bg-emerald-500';
+    if (actionType.startsWith('completed_') || actionType.startsWith('resolved_')) return 'bg-primary';
+    return 'bg-sky-500';
+  };
 
   const pendingTasksCount = tasks.filter((t) => t.status !== 'done').length;
   const openIssuesCount = issues.filter((i) => i.status !== 'resolved' && i.status !== 'closed').length;
@@ -460,7 +484,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const handleDeleteApp = async (id: number) => {
     if (!confirm(t.apps.actions.deleteConfirm)) return;
     try {
-      await window.api.apps.delete(id);
+      await appsRepository.delete(id);
       loadData();
     } catch (err) {
       console.error('Failed to delete app:', err);
@@ -468,6 +492,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   };
 
   const tabs: { id: TabType; label: string; count: number; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'activity', label: isRTL ? 'سجل المشروع' : 'Activity', count: projectActivities.length, icon: Activity },
     { id: 'apps', label: t.apps.title, count: apps.length, icon: Code },
     { id: 'tasks', label: t.tasks.title, count: pendingTasksCount, icon: CheckSquare },
     { id: 'services', label: t.services.title, count: services.length, icon: Server },
@@ -494,7 +519,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         metadata={<><Badge variant="secondary">{isRTL ? 'مشروع' : 'Project'}</Badge><Badge variant="outline">{statusLabel(project.status)}</Badge></>}>
           <Button variant="outline" size="sm" onClick={() => onOpenEditProjectModal(project)}>
             <Edit className="h-4 w-4" />
-            {isRTL ? 'تعديل المشروع' : 'Edit project'}
+            {t.projects.editProject}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -542,18 +567,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 onLinkFolder={handleLinkOrChangeFolder}
               />
 
-              {project.repoFrontend && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openExternal(project.repoFrontend)}
-                  className="h-7 gap-1.5 text-[11px] border-border/60"
-                >
-                  <Github className="h-3 w-3" />
-                  <span>GitHub</span>
-                  <ExternalLink className="h-2.5 w-2.5 opacity-60" />
-                </Button>
-              )}
               {project.liveUrl && (
                 <Button
                   variant="outline"
@@ -563,7 +576,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
                   <Globe className="h-3 w-3 text-muted-foreground" />
-                  <span>الإنتاج</span>
+                  <span>{t.apps.actions.openLiveUrl}</span>
                   <ExternalLink className="h-2.5 w-2.5 opacity-50" />
                 </Button>
               )}
@@ -576,12 +589,28 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
                   <Server className="h-3 w-3 text-muted-foreground" />
-                  <span>تجريبي</span>
+                  <span>{t.apps.actions.openStagingUrl}</span>
                   <ExternalLink className="h-2.5 w-2.5 opacity-50" />
                 </Button>
               )}
             </div>
           </div>
+
+          {(project.clientName || project.deliveryDate || project.agreedAmount > 0) && (
+            <div className="rounded-lg border border-border/60 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[11px] font-bold"><User className="h-3.5 w-3.5 text-muted-foreground" />{project.clientName || (isRTL ? 'بيانات العميل' : 'Client details')}</div>
+                  {project.deliveryDate && <span className="text-[10px] text-muted-foreground font-mono">{formatDate(project.deliveryDate, language)}</span>}
+                </div>
+                {(project.clientCompany || project.clientPhone || project.clientEmail) && <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                  {project.clientCompany && <span>{project.clientCompany}</span>}
+                  {project.clientPhone && <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3" />{project.clientPhone}</span>}
+                  {project.clientEmail && <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3" />{project.clientEmail}</span>}
+                </div>}
+                {project.agreedAmount > 0 && <div className="flex items-center gap-2 text-[11px] pt-1 border-t border-border/40"><WalletCards className="h-3.5 w-3.5 text-muted-foreground" /><span>{isRTL ? 'المتبقي:' : 'Remaining:'}</span><strong className="font-mono">{formatCurrency(Math.max(0, project.agreedAmount - project.paidAmount), project.currency, language)}</strong></div>}
+                {project.credentialsReference && <p className="text-[10px] text-muted-foreground pt-1 border-t border-border/40">{isRTL ? 'بيانات الدخول:' : 'Credentials:'} {project.credentialsReference}</p>}
+            </div>
+          )}
 
           {/* Project Root Folder Bar */}
           <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-secondary/40 border border-border/60 text-[11px]">
@@ -619,7 +648,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {/* Tech Stack */}
           {project.technologies && project.technologies.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-              <span className="text-[11px] text-muted-foreground ml-1 font-medium">التقنيات:</span>
+              <span className="text-[11px] text-muted-foreground ml-1 font-medium">{t.projects.technologies}</span>
               {project.technologies.map((t: any) => (
                 <span
                   key={t.id}
@@ -640,7 +669,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className="h-7 px-3 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 rounded-md shadow-2xs transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>إضافة مهمة</span>
+                <span>{t.projects.addTask}</span>
               </Button>
               <Button
                 onClick={() => {
@@ -652,7 +681,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
               >
                 <Code className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>{t.apps.newApp}</span>
+                <span>{t.projects.addApp}</span>
               </Button>
               <Button
                 onClick={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)}
@@ -661,7 +690,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
               >
                 <Server className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>إضافة خدمة</span>
+                <span>{t.projects.addService}</span>
               </Button>
               <Button
                 onClick={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
@@ -670,7 +699,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
               >
                 <AlertTriangle className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>تسجيل مشكلة</span>
+                <span>{t.projects.reportIssue}</span>
               </Button>
               <Button
                 onClick={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
@@ -679,18 +708,18 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className="h-7 px-2.5 text-xs font-medium border-border/70 bg-card hover:bg-secondary text-foreground/80 hover:text-foreground gap-1.5 rounded-md transition-colors"
               >
                 <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>إضافة ملاحظة</span>
+                <span>{t.projects.addNote}</span>
               </Button>
             </div>
 
             <div className="text-xs text-muted-foreground flex items-center gap-2 bg-secondary/40 px-3 py-1.5 rounded-lg border border-border/50 font-mono">
               <CreditCard className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
-              <span className="text-muted-foreground">{isRTL ? 'إجمالي خدمات المشروع:' : 'All project services:'}</span>
+              <span className="text-muted-foreground">{t.projects.allServicesTotal}</span>
               <span className="font-semibold text-foreground font-mono">{formatCurrency(monthlyTotal)}</span>
-              <span className="text-muted-foreground/60 text-[10px]">/شهر</span>
+              <span className="text-muted-foreground/60 text-[10px]">{t.projects.monthShort}</span>
               <span className="text-border mx-0.5">•</span>
               <span className="font-semibold text-foreground/80 font-mono">{formatCurrency(yearlyTotal)}</span>
-              <span className="text-muted-foreground/60 text-[10px]">/سنة</span>
+              <span className="text-muted-foreground/60 text-[10px]">{t.projects.yearShort}</span>
             </div>
           </div>
         </CardContent>
@@ -724,7 +753,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           })}
         </div>
 
-      {activeTab !== 'apps' && <div className="w-full md:w-64 shrink-0 space-y-1.5">
+      {activeTab !== 'apps' && activeTab !== 'activity' && <div className="w-full md:w-64 shrink-0 space-y-1.5">
           <label htmlFor={scopeFilterId} className="sr-only">{isRTL ? 'عرض العناصر' : 'Show items'}</label>
             <Select value={itemScope} onValueChange={(value) => setItemScope(value as AppScopeFilter)}>
               <SelectTrigger id={scopeFilterId} className="h-10 gap-2 font-semibold [&>span]:flex-1 [&>span]:min-w-0" aria-describedby={`${scopeFilterId}-description`}>
@@ -759,6 +788,36 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         onTabChange={handleTabChange} onBackToProjects={onBack} onBack={() => { setSelectedAppId(null); setActiveTab('apps'); onTabChange?.('apps'); }}
         onEdit={() => { if (selectedApp) { setAppToEdit(selectedApp); setIsNewAppModalOpen(true); } }}
         onAdd={(tab) => tab === 'notes' ? onOpenNoteModalForProject(projectId, creationAppId, selectedAppId) : setCreateForApp(tab)}>
+      {/* ===================== PROJECT ACTIVITY TAB ===================== */}
+      {activeTab === 'activity' && !selectedApp && (
+        <Card className="border-border/70 shadow-xs animate-in fade-in-0 duration-150">
+          <CardContent className="p-0">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border/50">
+              <div>
+                <h2 className="text-xs font-bold flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />{isRTL ? 'سجل المشروع' : 'Project activity'}</h2>
+                <p className="text-[10px] text-muted-foreground mt-0.5">{isRTL ? 'آخر الإضافات والتعديلات والحذف داخل المشروع.' : 'Latest additions, edits, and deletions in this project.'}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={refreshActivities} className="h-7 text-[11px] text-muted-foreground"><RefreshCw className="h-3 w-3" />{isRTL ? 'تحديث' : 'Refresh'}</Button>
+            </div>
+            {projectActivities.length === 0 ? (
+              <p className="py-10 text-center text-[11px] text-muted-foreground">{isRTL ? 'لا توجد عمليات مسجلة بعد.' : 'No activity recorded yet.'}</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:[&>*:nth-child(n+3)]:border-t divide-border/40 max-h-[32rem] overflow-y-auto">
+                {projectActivities.map((activity) => (
+                  <div key={activity.id} className="flex items-start gap-2.5 px-4 py-3 md:odd:border-e border-border/40">
+                    <span className={`h-2 w-2 rounded-full mt-1.5 shrink-0 ${activityDotColor(activity.actionType)}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] text-foreground leading-relaxed" title={activity.description}>{activity.description}</p>
+                      <span className="text-[10px] text-muted-foreground font-mono">{formatRelativeTime(activity.createdAt, language)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* ===================== APPS & REPOSITORIES TAB ===================== */}
       {activeTab === 'apps' && (
         <div className="space-y-4 animate-in fade-in-0 duration-150">
@@ -767,7 +826,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <div className="flex items-center gap-2.5 text-foreground">
               <Code className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">
-                تطبيقات مشروع <strong>{project.name}</strong>. افتح تفاصيل التطبيق لإدارة مهامه ومشاكله وملاحظاته وخدماته.
+                {isRTL ? (
+                  <>تطبيقات مشروع <strong>{project.name}</strong>. افتح تفاصيل التطبيق لإدارة مهامه ومشاكله وملاحظاته وخدماته.</>
+                ) : (
+                  <>Applications for <strong>{project.name}</strong>. Open app details to manage tasks, issues, notes, and services.</>
+                )}
               </span>
             </div>
             <Button
@@ -839,11 +902,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               <Badge variant="outline" className="text-[10px] font-medium py-0">
                                 {appTypeLabel}
                               </Badge>
-                              {app.port && (
-                                <Badge variant="secondary" className="text-[10px] font-mono py-0">
-                                  Port: {app.port}
-                                </Badge>
-                              )}
                             </div>
                           </div>
                         </div>
@@ -851,7 +909,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         {/* Actions */}
                         <div className="flex items-center gap-1 shrink-0">
                           <Button variant="outline" size="sm" onClick={() => { setSelectedAppId(app.id); setActiveTab('tasks'); }}>
-                            {isRTL ? 'تفاصيل التطبيق' : 'App details'}
+                            {t.apps.actions.appDetails}
                           </Button>
                           <Button
                             variant="ghost"
@@ -909,7 +967,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <div className="flex items-center gap-2 text-muted-foreground">
               <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span>
-                خدمات واشتراكات <strong className="text-foreground">{project.name}</strong> (استضافات، قواعد بيانات، دومينات، APIs) مع إمكانية ربط كل خدمة بمجلدها أو لوحتها.
+                {isRTL ? (
+                  <>خدمات واشتراكات <strong className="text-foreground">{project.name}</strong> (استضافات، قواعد بيانات، دومينات، APIs) مع إمكانية ربط كل خدمة بمجلدها أو لوحتها.</>
+                ) : (
+                  <>Services & subscriptions for <strong className="text-foreground">{project.name}</strong> (hosting, databases, domains, APIs) with option to link each to its folder or dashboard.</>
+                )}
               </span>
             </div>
             <Button
@@ -917,8 +979,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               size="sm"
               className="h-7 px-3 text-[11px] gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md shrink-0 transition-colors"
             >
-              <Plus className="h-3 w-3" />
-              <span>إضافة خدمة جديدة</span>
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t.services.newService}</span>
             </Button>
           </div>
 
@@ -1018,12 +1080,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             {s.dashboardUrl ? (
                               <button
                                 type="button"
-                                onClick={() => window.api.system.openExternal(s.dashboardUrl!)}
+                                onClick={() => systemGateway.openExternal(s.dashboardUrl!)}
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-secondary/60 hover:bg-secondary text-foreground text-[10px] border border-border/50 transition-colors font-medium cursor-pointer"
-                                title={`فتح لوحة التحكم: ${s.dashboardUrl}`}
+                                title={`${isRTL ? 'فتح لوحة التحكم' : 'Open Dashboard'}: ${s.dashboardUrl}`}
                               >
                                 <ExternalLink className="h-3 w-3" />
-                                <span>لوحة التحكم</span>
+                                <span>{isRTL ? 'لوحة التحكم' : 'Dashboard'}</span>
                               </button>
                             ) : (
                               <span className="text-muted-foreground text-[10px]">—</span>
@@ -1057,10 +1119,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 setIsDetailsModalOpen(true);
                               }}
                               className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
-                              title="عرض التفاصيل الكاملة"
+                              title={isRTL ? 'عرض التفاصيل الكاملة' : 'View full details'}
                             >
                               <Eye className="h-3 w-3 mr-1" />
-                              <span>تفاصيل</span>
+                              <span>{t.common.details}</span>
                             </Button>
                             <Button
                               variant="ghost"
@@ -1070,7 +1132,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 setIsEditServiceModalOpen(true);
                               }}
                               className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                              title="تعديل الخدمة"
+                              title={t.services.editService}
                             >
                               <Edit className="h-3 w-3" />
                             </Button>
@@ -1079,7 +1141,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               size="icon"
                               onClick={() => handleDeleteService(s.id)}
                               className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                              title="حذف الخدمة"
+                              title={isRTL ? 'حذف الخدمة' : 'Delete service'}
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -1114,7 +1176,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 disabled={!quickTaskTitle.trim() || isCreatingTask}
                 className="h-8 px-3 text-xs bg-primary text-white font-semibold shrink-0"
               >
-                إضافة
+                {t.common.add}
               </Button>
             </form>
 
@@ -1125,7 +1187,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className={`px-2.5 py-1 text-[11px] rounded font-medium transition-colors ${taskFilter === 'all' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground'
                   }`}
               >
-                الكل ({tasks.length})
+                {t.tasks.filterAll} ({tasks.length})
               </button>
               <button
                 type="button"
@@ -1133,7 +1195,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className={`px-2.5 py-1 text-[11px] rounded font-medium transition-colors ${taskFilter === 'pending' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground'
                   }`}
               >
-                المتبقية ({pendingTasksCount})
+                {t.tasks.filterPending} ({pendingTasksCount})
               </button>
               <button
                 type="button"
@@ -1141,7 +1203,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 className={`px-2.5 py-1 text-[11px] rounded font-medium transition-colors ${taskFilter === 'done' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground'
                   }`}
               >
-                المكتملة ({tasks.length - pendingTasksCount})
+                {t.tasks.filterDone} ({tasks.length - pendingTasksCount})
               </button>
             </div>
           </div>
@@ -1149,9 +1211,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {filteredTasks.length === 0 ? (
             <EmptyState
               icon={CheckSquare}
-              title="لا توجد مهام مطابقة"
-              description={selectedApp ? "أضف أول مهمة لهذا التطبيق لتنظيم خطوات العمل فيه." : "أضف مهمة للمشروع، واربطها بتطبيق إذا كانت تخصّه."}
-              actionLabel="إضافة مهمة مفصلة"
+              title={t.tasks.emptyTitle}
+              description={selectedApp ? (isRTL ? "أضف أول مهمة لهذا التطبيق لتنظيم خطوات العمل فيه." : "Add the first task for this app.") : t.tasks.emptyDesc}
+              actionLabel={t.tasks.addDetailedTask}
               onAction={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
             />
           ) : (
@@ -1202,10 +1264,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               {hasNote && (
                                 <span
                                   className="inline-flex items-center gap-1 text-[10px] text-muted-foreground bg-secondary px-1.5 py-0.5 rounded font-mono shrink-0 border border-border/50"
-                                  title="مهمة مرتبطة بملاحظة (انقر لفتح الملاحظة)"
+                                  title={isRTL ? "مهمة مرتبطة بملاحظة (انقر لفتح الملاحظة)" : "Task linked to note (click to open)"}
                                 >
                                   <FileText className="h-2.5 w-2.5" />
-                                  <span>{linkedNote ? linkedNote.title : 'ملاحظة'}</span>
+                                  <span>{linkedNote ? linkedNote.title : (isRTL ? 'ملاحظة' : 'Note')}</span>
                                 </span>
                               )}
                               {task.appId && (() => {
@@ -1214,7 +1276,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 return (
                                   <span
                                     className="inline-flex items-center gap-1 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium border border-primary/20 shrink-0"
-                                    title={`مرتبط بتطبيق: ${linkedApp.name}`}
+                                    title={`${isRTL ? 'مرتبط بتطبيق' : 'Linked to app'}: ${linkedApp.name}`}
                                   >
                                     <Smartphone className="h-2.5 w-2.5" />
                                     <span>{linkedApp.name}</span>
@@ -1267,7 +1329,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 </div>
                                 <DropdownMenuItem
                                   onClick={async () => {
-                                    const res = await window.api.tasks.update({ id: task.id, appId: null });
+                                    const res = await tasksRepository.update({ id: task.id, appId: null });
                                     if (res.success) refreshTasks(); else alert(res.error);
                                   }}
                                   className={`flex items-center justify-between text-xs cursor-pointer ${
@@ -1281,7 +1343,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                   <DropdownMenuItem
                                     key={a.id}
                                     onClick={async () => {
-                                      const res = await window.api.tasks.update({ id: task.id, appId: a.id });
+                                      const res = await tasksRepository.update({ id: task.id, appId: a.id });
                                       if (res.success) refreshTasks(); else alert(res.error);
                                     }}
                                     className={`flex items-center justify-between text-xs cursor-pointer ${
@@ -1303,7 +1365,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             size="icon"
                             onClick={() => handleDeleteTask(task.id)}
                             className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
-                            title="حذف المهمة"
+                            title={isRTL ? 'حذف المهمة' : 'Delete task'}
                           >
                             <Trash2 className="h-3 w-3" />
                           </Button>
@@ -1324,15 +1386,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {!selectedApp && (
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-foreground">
-              سجل المشاكل والأخطاء: {project.name} ({issues.length})
+              {isRTL ? `سجل المشاكل والأخطاء: ${project.name}` : `Issues & Bugs: ${project.name}`} ({issues.length})
             </h3>
             <Button
               onClick={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
               size="sm"
               className="h-7 px-3 text-[11px] gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md transition-colors"
             >
-              <Plus className="h-3 w-3" />
-              <span>تسجيل مشكلة</span>
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t.issues.reportIssue}</span>
             </Button>
           </div>
           )}
@@ -1340,9 +1402,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {issues.length === 0 ? (
             <EmptyState
               icon={AlertTriangle}
-              title="لا توجد مشاكل مسجلة"
-              description={selectedApp ? "سجل المشاكل الخاصة بهذا التطبيق لتتبعها وحلها." : "سجل مشكلة للمشروع، وحدد التطبيق المعني إن وجد."}
-              actionLabel="تسجيل أول مشكلة"
+              title={t.issues.emptyTitle}
+              description={selectedApp ? (isRTL ? "سجل المشاكل الخاصة بهذا التطبيق لتتبعها وحلها." : "Report issues for this app to track and resolve them.") : t.issues.emptyDesc}
+              actionLabel={t.issues.reportIssue}
               onAction={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
             />
           ) : (
@@ -1425,7 +1487,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 </div>
                                 <DropdownMenuItem
                                   onClick={async () => {
-                                    const res = await window.api.issues.update({ id: issue.id, appId: null });
+                                    const res = await issuesRepository.update({ id: issue.id, appId: null });
                                     if (res.success) refreshIssues(); else alert(res.error);
                                   }}
                                   className={`flex items-center justify-between text-xs cursor-pointer ${
@@ -1439,7 +1501,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                   <DropdownMenuItem
                                     key={a.id}
                                     onClick={async () => {
-                                      const res = await window.api.issues.update({ id: issue.id, appId: a.id });
+                                      const res = await issuesRepository.update({ id: issue.id, appId: a.id });
                                       if (res.success) refreshIssues(); else alert(res.error);
                                     }}
                                     className={`flex items-center justify-between text-xs cursor-pointer ${
@@ -1461,6 +1523,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             size="icon"
                             onClick={() => handleDeleteIssue(issue.id)}
                             className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                            title={isRTL ? 'حذف المشكلة' : 'Delete issue'}
                           >
                             <Trash2 className="h-3 w-3" />
                           </Button>
@@ -1481,7 +1544,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {!selectedApp && (
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-foreground">
-              ملاحظات وتوثيق: {project.name} ({notes.length})
+              {isRTL ? `ملاحظات وتوثيق: ${project.name}` : `Notes & Documentation: ${project.name}`} ({notes.length})
             </h3>
             <Button
               onClick={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
@@ -1489,7 +1552,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               className="h-7 px-3 text-[11px] gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-md transition-colors"
             >
               <Plus className="h-3 w-3" />
-              <span>إضافة ملاحظة</span>
+              <span>{t.notes.addNote}</span>
             </Button>
           </div>
           )}
@@ -1497,9 +1560,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           {notes.length === 0 ? (
             <EmptyState
               icon={FileText}
-              title="لا توجد ملاحظات مضافة"
-              description={selectedApp ? "دوّن ملاحظات وأفكار وتوثيق هذا التطبيق." : "دوّن ملاحظة للمشروع، واربطها بتطبيق إذا كانت تخصّه."}
-              actionLabel="إضافة أول ملاحظة"
+              title={t.notes.emptyTitle}
+              description={selectedApp ? (isRTL ? "دوّن ملاحظات وأفكار وتوثيق هذا التطبيق." : "Document notes and ideas for this app.") : t.notes.emptyDesc}
+              actionLabel={t.notes.addNote}
               onAction={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
             />
           ) : (
@@ -1523,13 +1586,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         }}
                         className={`p-1 rounded hover:bg-secondary transition-colors ${note.isPinned ? 'text-amber-500' : 'text-muted-foreground opacity-70 group-hover:opacity-100 focus-within:opacity-100'
                           }`}
-                        title={note.isPinned ? 'إلغاء التثبيت' : 'تثبيت'}
+                        title={note.isPinned ? t.notes.unpin : t.notes.pin}
                       >
                         <Pin className="h-3 w-3" />
                       </button>
                     </div>
                     <p className="text-[11px] text-muted-foreground line-clamp-3 leading-relaxed">
-                      {note.content ? note.content.replace(/<[^>]*>?/gm, '') : 'ملاحظة فارغة...'}
+                      {note.content ? note.content.replace(/<[^>]*>?/gm, '') : t.notes.emptyContent}
                     </p>
                   </div>
 
@@ -1569,7 +1632,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             </div>
                             <DropdownMenuItem
                               onClick={async () => {
-                                const res = await window.api.notes.update({ id: note.id, appId: null });
+                                const res = await notesRepository.update({ id: note.id, appId: null });
                                 if (res.success) refreshNotes(); else alert(res.error);
                               }}
                               className={`flex items-center justify-between text-xs cursor-pointer ${
@@ -1583,7 +1646,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               <DropdownMenuItem
                                 key={a.id}
                                 onClick={async () => {
-                                  const res = await window.api.notes.update({ id: note.id, appId: a.id });
+                                  const res = await notesRepository.update({ id: note.id, appId: a.id });
                                   if (res.success) refreshNotes(); else alert(res.error);
                                 }}
                                 className={`flex items-center justify-between text-xs cursor-pointer ${
@@ -1605,6 +1668,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         size="icon"
                         onClick={() => handleDeleteNote(note.id)}
                         className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                        title={isRTL ? 'حذف الملاحظة' : 'Delete note'}
                       >
                         <Trash2 className="h-3 w-3" />
                       </Button>

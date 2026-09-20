@@ -1,6 +1,6 @@
 export function getCurrentLanguage(): 'ar' | 'en' {
   if (typeof window !== 'undefined') {
-    const saved = localStorage.getItem('monjez_language');
+    const saved = localStorage.getItem('devventory_language') || localStorage.getItem('monjez_language');
     if (saved === 'en' || saved === 'ar') return saved;
   }
   return 'ar';

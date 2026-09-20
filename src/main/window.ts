@@ -18,11 +18,11 @@ export function createMainWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1500,
     height: 900,
-    minWidth: 1400,
-    minHeight: 800,
-    title: 'منجز - مركز قيادة المشاريع',
+    minWidth: 1100,
+    minHeight: 700,
+    title: 'Devventory',
     icon,
-    backgroundColor: '#090a0f',
+    backgroundColor: '#0b1422',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),

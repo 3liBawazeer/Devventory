@@ -1,8 +1,13 @@
-import { Issue } from '@shared/types/issue.types';
+import { systemGateway } from '@/core/system.gateway';
+import { issuesRepository } from '@/features/issues/data/issues.repository';
+import { notesRepository } from '@/features/notes/data/notes.repository';
+import { tasksRepository } from '@/features/tasks/data/tasks.repository';
+import { projectsRepository } from '@/features/projects/data/projects.repository';
+import { Issue } from '@shared/features/issues/issue.types';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs';
 import { noteTypeLabel } from '../../lib/entity-labels';
 import { PageHeader } from '../../components/common/PageLayout';
-import { AppScopeSelect } from '../../components/projects/AppScopeSelect';
+import { AppScopeSelect } from '@/components/common/AppScopeSelect';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '../../components/ui/button';
@@ -54,12 +59,12 @@ import {
   Sparkles,
   AlertTriangle,
 } from 'lucide-react';
-import { Note, NoteType } from '@shared/types/note.types';
-import { Task } from '@shared/types/task.types';
-import { Project } from '@shared/types/project.types';
+import { Note, NoteType } from '@shared/features/notes/note.types';
+import { Task } from '@shared/features/tasks/task.types';
+import { Project } from '@shared/features/projects/project.types';
 import { ImageLightbox } from '../../components/common/ImageLightbox';
-import { AiExtractItemsModal } from '../../components/modals/AiExtractItemsModal';
-import { AiSettingsModal } from '../../components/modals/AiSettingsModal';
+import { AiExtractItemsModal } from '@/features/notes/components/AiExtractItemsModal';
+import { AiSettingsModal } from '@/features/settings/components/AiSettingsModal';
 import { marked } from 'marked';
 
 // TipTap imports
@@ -456,7 +461,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
   // Fetch projects list
   useEffect(() => {
-    window.api.projects.getAll().then((res: any) => {
+    projectsRepository.getAll().then((res: any) => {
       if (res.success && res.data && res.data.length > 0) {
         setProjects(res.data);
 
@@ -530,7 +535,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
   const loadNoteTasks = async (noteId: number) => {
     try {
-      const res = await window.api.tasks.getByNoteId(noteId);
+      const res = await tasksRepository.getByNoteId(noteId);
       if (res.success && res.data) {
         setTasks(res.data);
       }
@@ -541,7 +546,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
   const loadNoteIssues = async (noteId: number) => {
     try {
-      const response = await window.api.issues.getByNoteId(noteId);
+      const response = await issuesRepository.getByNoteId(noteId);
       if (!response.success) throw new Error(response.error || 'تعذر جلب المشاكل');
       setNoteIssues(response.data || []);
     } catch (error: any) { setSidebarError(error.message); }
@@ -550,7 +555,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   // Attach Image from file dialog
   const handleSelectImage = async () => {
     try {
-      const res = await window.api.system.selectImage();
+      const res = await systemGateway.selectImage();
       if (res && res.success && res.dataUrl) {
         setImages((prev) => [...prev, res.dataUrl]);
         editor?.chain().focus().setImage({ src: res.dataUrl, alt: res.fileName || 'صورة مرفقة' }).run();
@@ -743,7 +748,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     setIsAddingTask(true);
     try {
       const description = linkedAnchor ? `quote:${linkedAnchor}` : undefined;
-      const res = await window.api.tasks.create({
+      const res = await tasksRepository.create({
         projectId: projectId,
         appId,
         noteId: currentNote ? currentNote.id : undefined,
@@ -769,7 +774,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
     try {
-      await window.api.tasks.update({ id: task.id, status: nextStatus });
+      await tasksRepository.update({ id: task.id, status: nextStatus });
     } catch (err) {
       console.error(err);
       if (currentNote) loadNoteTasks(currentNote.id);
@@ -791,7 +796,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     }
 
     try {
-      await window.api.tasks.delete(taskId);
+      await tasksRepository.delete(taskId);
     } catch (err) {
       console.error(err);
     }
@@ -803,7 +808,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     setIsAddingIssue(true);
     setSidebarError(null);
     try {
-      const response = await window.api.issues.create({ projectId, appId, noteId: currentNote?.id, title: newIssueTitle.trim(), description: linkedAnchor ? `quote:${linkedAnchor}` : undefined, priority: 'high', severity: 'medium', status: 'open' });
+      const response = await issuesRepository.create({ projectId, appId, noteId: currentNote?.id, title: newIssueTitle.trim(), description: linkedAnchor ? `quote:${linkedAnchor}` : undefined, priority: 'high', severity: 'medium', status: 'open' });
       if (!response.success) throw new Error(response.error || 'تعذر إضافة المشكلة');
       setNoteIssues((items) => [response.data, ...items]);
       setNewIssueTitle('');
@@ -816,7 +821,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const handleToggleIssueStatus = async (issue: Issue) => {
     setSidebarError(null);
     try {
-      const response = await window.api.issues.update({ id: issue.id, status: issue.status === 'resolved' || issue.status === 'closed' ? 'open' : 'resolved' });
+      const response = await issuesRepository.update({ id: issue.id, status: issue.status === 'resolved' || issue.status === 'closed' ? 'open' : 'resolved' });
       if (!response.success) throw new Error(response.error || 'تعذر تحديث المشكلة');
       setNoteIssues((items) => items.map((item) => item.id === issue.id ? response.data : item));
       onSuccess();
@@ -826,7 +831,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const handleDeleteIssue = async (issue: Issue) => {
     setSidebarError(null);
     try {
-      const response = await window.api.issues.delete(issue.id);
+      const response = await issuesRepository.delete(issue.id);
       if (!response.success) throw new Error(response.error || 'تعذر حذف المشكلة');
       if (issue.description?.startsWith('quote:')) {
         const quote = issue.description.replace(/^quote:\s*/, '');
@@ -850,21 +855,21 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     try {
       const common = { appId, title: title.trim(), content: editor.getText(), contentHtml: editor.getHTML(), noteType, isPinned, images };
       const response = currentNote
-        ? await window.api.notes.update({ id: currentNote.id, ...common })
-        : await window.api.notes.create({ projectId, ...common });
+        ? await notesRepository.update({ id: currentNote.id, ...common })
+        : await notesRepository.create({ projectId, ...common });
       if (!response.success || !response.data) throw new Error(response.error || 'تعذر حفظ الملاحظة');
       const savedNote = response.data as Note;
       setCurrentNote(savedNote);
       // Retry any unfinished links on later saves without creating another note.
       for (const task of tasks) {
         if (!task.noteId) {
-          const linked = await window.api.tasks.update({ id: task.id, noteId: savedNote.id });
+          const linked = await tasksRepository.update({ id: task.id, noteId: savedNote.id });
           if (!linked.success) throw new Error(linked.error || 'تعذر ربط المهمة بالملاحظة');
         }
       }
       for (const issue of noteIssues) {
         if (!issue.noteId) {
-          const linked = await window.api.issues.update({ id: issue.id, noteId: savedNote.id, appId: issue.appId });
+          const linked = await issuesRepository.update({ id: issue.id, noteId: savedNote.id, appId: issue.appId });
           if (!linked.success) throw new Error(linked.error || 'تعذر ربط المشكلة بالملاحظة');
         }
       }
@@ -982,7 +987,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           <Select disabled={!!currentNote || tasks.length > 0 || noteIssues.length > 0} value={projectId === null ? 'general' : String(projectId)} onValueChange={(value) => { setProjectId(value === 'general' ? null : Number(value)); setAppId(null); setHasUnsavedChanges(true); }}>
             <SelectTrigger id={`${fieldId}-project`}><SelectValue placeholder={isRTL ? 'اختر المشروع' : 'Choose project'} /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="general">{isRTL ? 'عام — بدون مشروع' : 'General — no project'}</SelectItem>
+              <SelectItem value="general">{isRTL ? 'عام' : 'General'}</SelectItem>
               {projects.map((project) => <SelectItem key={project.id} value={String(project.id)}>{project.name}</SelectItem>)}
             </SelectContent>
           </Select>

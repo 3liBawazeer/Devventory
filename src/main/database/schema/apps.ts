@@ -20,6 +20,8 @@ export const projectApps = sqliteTable('project_apps', {
   runCommand: text('run_command'),
   techStack: text('tech_stack'),
   notes: text('notes'),
+  currentBranch: text('current_branch'),
+  productionBranch: text('production_branch'),
   createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 });

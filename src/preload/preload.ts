@@ -1,15 +1,16 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { CreateProjectInput, UpdateProjectInput } from '../shared/types/project.types';
-import { CreateTaskInput, UpdateTaskInput } from '../shared/types/task.types';
-import { CreateNoteInput, UpdateNoteInput } from '../shared/types/note.types';
-import { CreateIssueInput, UpdateIssueInput } from '../shared/types/issue.types';
-import { CreateServiceInput, UpdateServiceInput } from '../shared/types/service.types';
-import { CreateAppInput, UpdateAppInput } from '../shared/types/app.types';
+import { CreateProjectInput, UpdateProjectInput } from '../shared/features/projects/project.types';
+import { CreateTaskInput, UpdateTaskInput } from '../shared/features/tasks/task.types';
+import { CreateNoteInput, UpdateNoteInput } from '../shared/features/notes/note.types';
+import { CreateIssueInput, UpdateIssueInput } from '../shared/features/issues/issue.types';
+import { CreateServiceInput, UpdateServiceInput } from '../shared/features/services/service.types';
+import { CreateAppInput, UpdateAppInput } from '../shared/features/apps/app.types';
 
 const api = {
   projects: {
     getAll: () => ipcRenderer.invoke('projects:getAll'),
     getById: (id: number) => ipcRenderer.invoke('projects:getById', id),
+    getActivities: (projectId: number, limit = 30) => ipcRenderer.invoke('projects:getActivities', projectId, limit),
     create: (input: CreateProjectInput) => ipcRenderer.invoke('projects:create', input),
     update: (input: UpdateProjectInput) => ipcRenderer.invoke('projects:update', input),
     delete: (id: number) => ipcRenderer.invoke('projects:delete', id),

@@ -12,7 +12,7 @@ async function main() {
   const source = fs.readFileSync(path.join(root, 'src/main/database/client.ts'), 'utf8');
   const ddl = source.match(/sqlite\.exec\(`([\s\S]*?)`\);/)[1];
   for (const mode of ['fresh', 'legacy', 'legacy-app-links']) {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'monjez-general-'));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'devventory-general-'));
     fs.mkdirSync(path.join(directory, 'database'));
     const dbPath = path.join(directory, 'database/app.db');
     if (mode !== 'fresh') {
@@ -39,13 +39,13 @@ async function main() {
     const result = await esbuild.build({
       stdin: { contents: `
         export { initDatabase } from './src/main/database/client';
-        export { registerTasksIpc } from './src/main/ipc/tasks.ipc';
-        export { registerNotesIpc } from './src/main/ipc/notes.ipc';
-        export { registerIssuesIpc } from './src/main/ipc/issues.ipc';
-        export { registerServicesIpc } from './src/main/ipc/services.ipc';
-        export { registerAiIpc } from './src/main/ipc/ai.ipc';
+        export { registerTasksIpc } from './src/main/features/tasks/tasks.ipc';
+        export { registerNotesIpc } from './src/main/features/notes/notes.ipc';
+        export { registerIssuesIpc } from './src/main/features/issues/issues.ipc';
+        export { registerServicesIpc } from './src/main/features/services/services.ipc';
+        export { registerAiIpc } from './src/main/features/ai/ai.ipc';
         export { handlers } from 'electron';
-        export { matchesProjectFilter } from './src/renderer/components/projects/ProjectFilter';
+        export { matchesProjectFilter } from './src/renderer/components/common/ProjectFilter';
       `, resolveDir: root, loader: 'ts' }, bundle: true, write: false, platform: 'node', format: 'cjs', external: ['better-sqlite3'],
       plugins: [{ name: 'test-electron-path', setup(build) {
         build.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }));

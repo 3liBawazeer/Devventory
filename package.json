@@ -1,8 +1,8 @@
 {
-  "name": "monjez",
-  "version": "1.0.0",
-  "productName": "منجز",
-  "description": "منجز - مركز قيادة المشاريع البرمجية",
+  "name": "devventory",
+  "version": "2.0.0",
+  "productName": "Devventory",
+  "description": "Devventory - Your development workspace",
   "main": "dist/main/main.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -13,14 +13,18 @@
     "rebuild": "electron-rebuild -f -w better-sqlite3",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "verify:workspace": "ELECTRON_RUN_AS_NODE=1 electron scripts/verify-workspace-fields.cjs",
+    "verify:general": "ELECTRON_RUN_AS_NODE=1 electron scripts/verify-general-items.cjs",
+    "verify:architecture": "node scripts/verify-architecture.cjs",
+    "verify": "npm run verify:architecture && npm run verify:workspace && npm run verify:general",
     "postinstall": "electron-builder install-app-deps",
     "dist": "npm run build && electron-builder",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win"
   },
   "build": {
-    "appId": "com.monjez.app",
-    "productName": "منجز",
+    "appId": "com.devventory.app",
+    "productName": "Devventory",
     "directories": {
       "output": "release"
     },
@@ -45,12 +49,12 @@
         "nsis",
         "portable"
       ],
-      "icon": "public/icon.png"
+      "icon": "public/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "منجز"
+      "shortcutName": "Devventory"
     }
   },
   "keywords": [

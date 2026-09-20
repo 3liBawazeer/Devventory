@@ -1,3 +1,5 @@
+import { systemGateway } from '@/core/system.gateway';
+import { aiRepository, backupRepository } from '@/features/settings/data/settings.repository';
 import { PageHeader } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import {
@@ -30,6 +32,8 @@ import { Badge } from '../../components/ui/badge';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { cn } from '../../lib/utils';
 import { AI_PROVIDERS } from '../../lib/ai-providers';
+import logoOutline from '../../assets/devventory-logo-outline.png';
+import { APP_VERSION } from '@shared/constants/app';
 
 type SettingsTab = 'language' | 'ai' | 'guide' | 'shortcuts' | 'backup';
 
@@ -47,8 +51,8 @@ const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
   const prov = AI_PROVIDERS.find((p) => p.id === selectedProvider) || AI_PROVIDERS[0];
 
   useEffect(() => {
-    if (window.api?.ai) {
-      window.api.ai
+    if (aiRepository.isAvailable()) {
+      aiRepository
         .getSettings()
         .then((res: any) => {
           if (res.success && res.data) {
@@ -73,7 +77,7 @@ const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
   const handleTest = async () => {
     const hasKey = savedProviders.some((sp) => sp.provider === selectedProvider && sp.hasKey);
     if (selectedProvider !== 'ollama' && !apiKey && !hasKey) return;
-    if (!window.api?.ai) {
+    if (!aiRepository.isAvailable()) {
       setTestError('خدمة الذكاء الاصطناعي غير متوفرة في هذه الجلسة. أعد تشغيل التطبيق.');
       return;
     }
@@ -82,7 +86,7 @@ const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
     setTestResult('idle');
     setTestError('');
     try {
-      const res = await window.api.ai.testConnection({
+      const res = await aiRepository.testConnection({
         provider: selectedProvider,
         apiKey: apiKey || '',
         model,
@@ -104,7 +108,7 @@ const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
   const handleSave = async () => {
     const hasKey = savedProviders.some((sp) => sp.provider === selectedProvider && sp.hasKey);
     if (selectedProvider !== 'ollama' && !apiKey && !hasKey) return;
-    if (!window.api?.ai) {
+    if (!aiRepository.isAvailable()) {
       setTestError('خدمة الذكاء الاصطناعي غير متوفرة في هذه الجلسة. أعد تشغيل التطبيق.');
       return;
     }
@@ -112,14 +116,14 @@ const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
     setIsSaving(true);
     setTestError('');
     try {
-      const res = await window.api.ai.saveSettings({
+      const res = await aiRepository.saveSettings({
         provider: selectedProvider,
         apiKey: apiKey || '',
         model,
       });
       if (res.success) {
         setTestResult('ok');
-        const overview = await window.api.ai.getSettings();
+        const overview = await aiRepository.getSettings();
         if (overview.success && overview.data) {
           setSavedProviders(overview.data.savedProviders || []);
         }
@@ -197,7 +201,7 @@ const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
             </CardTitle>
             <button
               type="button"
-              onClick={() => window.api.system.openExternal(prov.docsUrl)}
+              onClick={() => systemGateway.openExternal(prov.docsUrl)}
               className="text-[11px] text-purple-400 hover:text-purple-300 flex items-center gap-1 hover:underline"
             >
               <ExternalLink className="h-3 w-3" />
@@ -311,7 +315,7 @@ export const SettingsView: React.FC = () => {
   const [savedLanguageNotification, setSavedLanguageNotification] = useState(false);
 
   useEffect(() => {
-    window.api.backup.getDbPath().then((res) => {
+    backupRepository.getDbPath().then((res) => {
       if (res.success && res.data) {
         setDbPath(res.data.dbPath);
       }
@@ -321,7 +325,7 @@ export const SettingsView: React.FC = () => {
   const handleExportJson = async () => {
     setIsExporting(true);
     try {
-      const res = await window.api.backup.exportJson();
+      const res = await backupRepository.exportJson();
       if (res.success && res.data) {
         alert(
           isRTL
@@ -576,14 +580,63 @@ export const SettingsView: React.FC = () => {
         {/* TAB 1: SYSTEM GUIDE & ABOUT */}
         {activeTab === 'guide' && (
           <div className="space-y-6 animate-in fade-in-0 duration-150">
+            {/* About Devventory Hero Card */}
+            <Card className="overflow-hidden border-border/80 bg-card/60 shadow-subtle">
+              <div className="p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
+                <div className="h-16 w-16 sm:h-18 sm:w-18 rounded-2xl bg-slate-900/95 dark:bg-slate-900/70 border border-border/80 p-2.5 flex items-center justify-center shrink-0 shadow-md">
+                  <img
+                    src={logoOutline}
+                    alt="Devventory"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <div className="space-y-1.5 flex-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-xl font-bold tracking-tight text-foreground" dir="ltr">
+                      Devventory
+                    </h2>
+                    <Badge variant="secondary" className="text-[11px] font-mono px-2 py-0.5">
+                      v{APP_VERSION}
+                    </Badge>
+                    <Badge variant="outline" className="text-[11px] text-primary border-primary/30">
+                      {isRTL ? 'إصدار سطح المكتب' : 'Desktop Edition'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
+                    {isRTL
+                      ? 'مساحة عمل متكاملة للمطورين لإدارة وتوثيق المشاريع، تنظيم المهام، ومتابعة الخدمات السحابية والتكاليف في بيئة عمل سريعة ومحلية بالكامل.'
+                      : 'The unified developer workspace to organize and document projects, track tasks, and monitor cloud services in a fast, fully local environment.'}
+                  </p>
+                  <div className="pt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground font-medium">
+                    <span>
+                      {isRTL ? 'المطور:' : 'Developer:'}{' '}
+                      <strong className="text-foreground">3li bawazir</strong>
+                    </span>
+                    <span>•</span>
+                    <a
+                      href="https://3libawazir.site"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary hover:underline inline-flex items-center gap-1"
+                    >
+                      3libawazir.site
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <span>•</span>
+                    <span>{isRTL ? 'الترخيص:' : 'License:'} MIT</span>
+                  </div>
+                </div>
+              </div>
+            </Card>
+
             <div>
               <h2 className="text-base font-bold text-foreground tracking-tight">
-                {isRTL ? 'دليل نظام منجز والمعلومات' : 'Monjez System Guide & About'}
+                {isRTL ? 'دليل أقسام ومميزات النظام' : 'System Guide & Features'}
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {isRTL
-                  ? 'تعرّف على كيفية الاستفادة القسوى من تطبيق مُنجز لإدارة مشاريعك البرمجية باحترافية'
-                  : 'Learn how to get the most out of Monjez app for your software projects'}
+                  ? 'تعرّف على كيفية الاستفادة من Devventory لإدارة مشاريعك البرمجية'
+                  : 'Learn how to get the most out of Devventory for your software projects'}
               </p>
             </div>
 

@@ -1,10 +1,11 @@
+import { systemGateway } from '@/core/system.gateway';
 import { PageHeader } from '../../components/common/PageLayout';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckSquare, FileText, AlertTriangle, Server, Code, Globe, Github, Edit, Plus, Folder, Terminal } from 'lucide-react';
-import { ProjectApp } from '@shared/types/app.types';
+import { ProjectApp } from '@shared/features/apps/app.types';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
-import { OpenInAppMenu } from '../../components/projects/OpenInAppMenu';
+import { OpenInAppMenu } from '@/components/common/OpenInAppMenu';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 type ContentTab = 'tasks' | 'issues' | 'notes' | 'services';
@@ -45,7 +46,7 @@ export function AppDetailView({ app, initialOverview = true, projectName, active
   ];
   const openTab = (tab: ContentTab) => { setOverview(false); onTabChange(tab); };
   const current = tabs.find((tab) => tab.id === activeTab);
-  const openUrl = (url: string) => window.api.system.openExternal(url);
+  const openUrl = (url: string) => systemGateway.openExternal(url);
   return <section ref={pageRef} className="space-y-6" aria-label={isRTL ? 'صفحة تفاصيل التطبيق' : 'Application details'}>
     <PageHeader title={app.name} titleRef={titleRef}
       description={isRTL ? `مساحة عمل هذا التطبيق في مشروع ${projectName}. كل العناصر هنا مرتبطة به.` : `Workspace for this application in ${projectName}. All items here belong to it.`}
@@ -62,7 +63,6 @@ export function AppDetailView({ app, initialOverview = true, projectName, active
     </PageHeader>
       <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-card p-4">
         <OpenInAppMenu folderPath={app.folderPath} />
-        {(app.devUrl || app.port) && <Button variant="outline" size="sm" onClick={() => openUrl(app.devUrl || `http://localhost:${app.port}`)}><Code className="h-3.5 w-3.5 me-2" />{isRTL ? 'بيئة التطوير' : 'Development'}</Button>}
         {app.liveUrl && <Button variant="outline" size="sm" onClick={() => openUrl(app.liveUrl!)}><Globe className="h-3.5 w-3.5 me-2" />{isRTL ? 'فتح التطبيق' : 'Open application'}</Button>}
         {app.repoUrl && <Button variant="outline" size="sm" onClick={() => openUrl(app.repoUrl!)}><Github className="h-3.5 w-3.5 me-2" />GitHub</Button>}
       </div>
@@ -74,15 +74,25 @@ export function AppDetailView({ app, initialOverview = true, projectName, active
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {tabs.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => openTab(id)} className="text-start rounded-xl border border-border bg-card p-4 space-y-3 hover:border-primary/50 hover:bg-primary/5 transition-colors"><div className="flex items-center justify-between text-muted-foreground"><Icon className="h-5 w-5" /><span className="text-2xl font-bold text-foreground">{counts[id]}</span></div><p className="text-sm font-semibold">{label}</p><p className="text-sm text-muted-foreground">{isRTL ? 'عرض المرتبط بهذا التطبيق' : 'View application items'}</p></button>)}
       </div>
-      <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-        <h2 className="font-semibold text-sm">{isRTL ? 'معلومات التطبيق' : 'Application information'}</h2>
-        <dl className="grid sm:grid-cols-2 gap-5 text-xs">
-          <div><dt className="text-muted-foreground mb-2">{isRTL ? 'التقنيات المستخدمة' : 'Tech stack'}</dt><dd className="font-mono break-words">{app.techStack || '—'}</dd></div>
-          <div><dt className="text-muted-foreground mb-2 flex gap-2"><Folder className="h-3.5 w-3.5" />{isRTL ? 'مجلد التطبيق' : 'Application folder'}</dt><dd dir="ltr" className="font-mono break-all text-start">{app.folderPath || '—'}</dd></div>
-          <div><dt className="text-muted-foreground mb-2 flex gap-2"><Terminal className="h-3.5 w-3.5" />{isRTL ? 'أمر التشغيل' : 'Run command'}</dt><dd dir="ltr" className="font-mono break-all text-start">{app.runCommand || '—'}</dd></div>
-          <div><dt className="text-muted-foreground mb-2">{isRTL ? 'المنفذ' : 'Port'}</dt><dd>{app.port ?? '—'}</dd></div>
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-border/50">
+          <h2 className="font-semibold text-sm">{isRTL ? 'معلومات التطبيق' : 'Application information'}</h2>
+        </div>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4 text-xs">
+          <div className="min-w-0 rounded-lg border border-border/60 bg-secondary/25 p-3">
+            <dt className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground"><Code className="h-3.5 w-3.5 shrink-0" />{isRTL ? 'التقنيات المستخدمة' : 'Tech stack'}</dt>
+            <dd dir="ltr" className="mt-2 min-h-5 font-mono text-start text-foreground break-words">{app.techStack || '—'}</dd>
+          </div>
+          <div className="min-w-0 rounded-lg border border-border/60 bg-secondary/25 p-3">
+            <dt className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground"><Folder className="h-3.5 w-3.5 shrink-0" />{isRTL ? 'مجلد التطبيق' : 'Application folder'}</dt>
+            <dd dir="ltr" className="mt-2 min-h-5 font-mono text-start text-foreground break-all" title={app.folderPath || undefined}>{app.folderPath || '—'}</dd>
+          </div>
+          <div className="min-w-0 rounded-lg border border-border/60 bg-secondary/25 p-3">
+            <dt className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground"><Terminal className="h-3.5 w-3.5 shrink-0" />{isRTL ? 'أمر التشغيل' : 'Run command'}</dt>
+            <dd dir="ltr" className="mt-2 min-h-5 font-mono text-start text-foreground break-all">{app.runCommand || '—'}</dd>
+          </div>
         </dl>
-        {app.notes && <p className="border-t border-border pt-4 text-sm whitespace-pre-wrap text-muted-foreground">{app.notes}</p>}
+        {app.notes && <div className="mx-4 mb-4 rounded-lg border border-border/60 bg-secondary/20 p-3"><p className="text-[11px] font-semibold text-muted-foreground mb-1.5 flex items-center gap-2"><FileText className="h-3.5 w-3.5" />{isRTL ? 'ملاحظات التطبيق' : 'Application notes'}</p><p className="text-xs whitespace-pre-wrap leading-relaxed text-foreground/80">{app.notes}</p></div>}
       </div>
     </div> : <div className="space-y-4">
       <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-bold">{current?.label} — {app.name}</h2><p className="text-sm text-muted-foreground mt-1">{isRTL ? 'العناصر المرتبطة بهذا التطبيق فقط' : 'Items linked to this application only'}</p></div>{current && <Button size="sm" onClick={() => onAdd(current.id)}><Plus className="h-4 w-4 me-2" />{current.add}</Button>}</div>

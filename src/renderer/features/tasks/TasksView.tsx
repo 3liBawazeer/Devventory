@@ -1,5 +1,8 @@
-import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
-import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { notesRepository } from '@/features/notes/data/notes.repository';
+import { tasksRepository } from '@/features/tasks/data/tasks.repository';
+import { projectsRepository } from '@/features/projects/data/projects.repository';
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '@/components/common/ProjectFilter';
+import { EntityScopeBadge } from '@/components/common/EntityScopeBadge';
 import { useAppNames } from '../../hooks/useAppNames';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
@@ -8,8 +11,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/ca
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import { Task, TaskStatus } from '@shared/types/task.types';
-import { Note } from '@shared/types/note.types';
+import { Task, TaskStatus } from '@shared/features/tasks/task.types';
+import { Note } from '@shared/features/notes/note.types';
 import { formatDate } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 import { getPriorityLabel } from '../../lib/utils';
@@ -41,8 +44,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     setLoadError(null);
     try {
       const [tasksRes, projRes] = await Promise.all([
-        window.api.tasks.getAll(),
-        window.api.projects.getAll(),
+        tasksRepository.getAll(),
+        projectsRepository.getAll(),
       ]);
       if (!tasksRes.success) throw new Error(tasksRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
@@ -64,7 +67,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
     const nextStatus: TaskStatus = task.status === 'done' ? 'todo' : 'done';
     setTasksList((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
     try {
-      await window.api.tasks.update({ id: task.id, status: nextStatus });
+      await tasksRepository.update({ id: task.id, status: nextStatus });
     } catch (err: any) {
       console.error('Failed to update task status:', err);
       fetchTasksData();
@@ -72,7 +75,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   };
 
   const handleDeleteTask = async (id: number) => {
-    try { await window.api.tasks.delete(id); fetchTasksData(); } catch (err: any) { console.error(err); }
+    try { await tasksRepository.delete(id); fetchTasksData(); } catch (err: any) { console.error(err); }
   };
 
   const filteredTasks = tasksList.filter((t) => {
@@ -115,7 +118,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 const handleTaskClick = async () => {
                   if (hasNote && onOpenEditNote) {
                     try {
-                      const res = await window.api.notes.getAll(task.projectId ?? undefined);
+                      const res = await notesRepository.getAll(task.projectId ?? undefined);
                       if (res.success && res.data) {
                         const note = res.data.find((n: Note) => n.id === task.noteId);
                         if (note) onOpenEditNote(note);

@@ -1,7 +1,9 @@
-import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '../../components/projects/ProjectFilter';
-import { IssueNoteLinkModal } from '../../components/modals/IssueNoteLinkModal';
+import { issuesRepository } from '@/features/issues/data/issues.repository';
+import { projectsRepository } from '@/features/projects/data/projects.repository';
+import { ProjectFilter, ProjectFilterValue, matchesProjectFilter, projectIdForFilter } from '@/components/common/ProjectFilter';
+import { IssueNoteLinkModal } from '@/features/issues/components/IssueNoteLinkModal';
 import { issueStatusLabel, noteTypeLabel, billingCycleLabel, serviceStatusLabel } from '../../lib/entity-labels';
-import { EntityScopeBadge } from '../../components/projects/EntityScopeBadge';
+import { EntityScopeBadge } from '@/components/common/EntityScopeBadge';
 import { useAppNames } from '../../hooks/useAppNames';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
@@ -11,7 +13,7 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
-import { Issue } from '@shared/types/issue.types';
+import { Issue } from '@shared/features/issues/issue.types';
 import { formatRelativeTime } from '../../lib/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 
@@ -36,7 +38,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onOpenNewIssueModal, onN
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [issuesRes, projRes] = await Promise.all([window.api.issues.getAll(), window.api.projects.getAll()]);
+      const [issuesRes, projRes] = await Promise.all([issuesRepository.getAll(), projectsRepository.getAll()]);
       if (!issuesRes.success) throw new Error(issuesRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (!projRes.success) throw new Error(projRes.error || (isRTL ? 'تعذر جلب البيانات' : 'Unable to fetch data'));
       if (issuesRes.success && issuesRes.data) setIssuesList(issuesRes.data);
@@ -48,10 +50,10 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onOpenNewIssueModal, onN
   useEffect(() => { fetchIssuesData(); }, []);
 
   const handleResolveIssue = async (issue: Issue) => {
-    try { await window.api.issues.update({ id: issue.id, status: issue.status === 'resolved' ? 'open' : 'resolved' }); fetchIssuesData(); } catch (err: any) { console.error(err); }
+    try { await issuesRepository.update({ id: issue.id, status: issue.status === 'resolved' ? 'open' : 'resolved' }); fetchIssuesData(); } catch (err: any) { console.error(err); }
   };
   const handleDeleteIssue = async (id: number) => {
-    try { await window.api.issues.delete(id); fetchIssuesData(); } catch (err: any) { console.error(err); }
+    try { await issuesRepository.delete(id); fetchIssuesData(); } catch (err: any) { console.error(err); }
   };
 
   const filteredIssues = issuesList.filter((i) => {
