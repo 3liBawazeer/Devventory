@@ -1526,6 +1526,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       {/* AI: Settings Modal */}
       <AiSettingsModal
         isOpen={isAiSettingsOpen}
+        onSaved={() => setIsAiExtractOpen(true)}
         onClose={() => setIsAiSettingsOpen(false)}
       />
     </div>

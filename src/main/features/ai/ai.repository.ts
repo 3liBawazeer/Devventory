@@ -1,94 +1,50 @@
+import { randomUUID } from 'node:crypto';
+import { AiSettingsInput } from '@shared/features/ai/ai.types';
 import { safeStorage } from 'electron';
 import { eq } from 'drizzle-orm';
 import { getDb } from '@main/database/client';
-import { aiKeys, aiSettings } from '@main/database/schema/ai';
+import { aiProfiles } from '@main/database/schema/ai';
 
-function decryptKey(encrypted: string | null): string {
-  if (!encrypted) return '';
-  try {
-    const buffer = Buffer.from(encrypted, 'base64');
-    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buffer) : buffer.toString('utf8');
-  } catch {
-    return encrypted;
-  }
-}
-
-function encryptKey(value: string): string {
-  if (!value) return '';
+function decryptKey(value: string): string {
+  if (value.startsWith('plain:')) return value.slice(6);
+  if (value.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(value.slice(4), 'base64'));
+  // Legacy installations stored either encrypted base64 or plain text.
   if (safeStorage.isEncryptionAvailable()) {
-    try { return safeStorage.encryptString(value).toString('base64'); }
-    catch { return value; }
+    try { return safeStorage.decryptString(Buffer.from(value, 'base64')); } catch {}
   }
   return value;
 }
 
-export class AiRepository {
-  static async getKeyForProvider(provider: string): Promise<{ apiKey: string; model: string } | null> {
-    const db = getDb();
-    const [row] = await db.select().from(aiKeys).where(eq(aiKeys.provider, provider)).limit(1);
-    if (row?.apiKeyEncrypted) return { apiKey: decryptKey(row.apiKeyEncrypted), model: row.model };
+function encryptKey(value: string): string {
+  return safeStorage.isEncryptionAvailable()
+    ? 'enc:' + safeStorage.encryptString(value).toString('base64')
+    : 'plain:' + value;
+}
 
-    const [setting] = await db.select().from(aiSettings).where(eq(aiSettings.id, 1)).limit(1);
-    if (setting?.provider === provider && setting.apiKeyEncrypted) {
-      return { apiKey: decryptKey(setting.apiKeyEncrypted), model: setting.model };
-    }
-    return null;
+export class AiRepository {
+  static async getProfile(id: string) {
+    const [row] = await getDb().select().from(aiProfiles).where(eq(aiProfiles.id, id)).limit(1);
+    if (!row) throw new Error('النموذج غير موجود. اختر نموذجاً محفوظاً من الإعدادات.');
+    return { ...row, apiKey: decryptKey(row.apiKeyEncrypted) };
   }
 
   static async getOverview() {
-    const db = getDb();
-    const [setting] = await db.select().from(aiSettings).where(eq(aiSettings.id, 1)).limit(1);
-    const provider = setting?.provider || 'deepseek';
-    const model = setting?.model || 'deepseek-reasoner';
-    const allKeys = await db.select().from(aiKeys);
-    const savedProviders = new Map<string, string>();
-
-    for (const key of allKeys) {
-      if (key.apiKeyEncrypted) savedProviders.set(key.provider, key.model);
-    }
-    if (setting?.apiKeyEncrypted) savedProviders.set(setting.provider, setting.model);
-
-    return {
-      provider,
-      model,
-      hasKey: savedProviders.has(provider),
-      savedProviders: [...savedProviders].map(([savedProvider, savedModel]) => ({
-        provider: savedProvider,
-        model: savedModel,
-        hasKey: true,
-      })),
-    };
+    const rows = await getDb().select().from(aiProfiles);
+    return { profiles: rows.map(({ id, name, provider, model, apiKeyEncrypted }) => ({
+      id, name, provider, model, hasKey: Boolean(apiKeyEncrypted),
+    })) };
   }
 
-  static async saveSettings(provider: string, apiKey: string, model: string) {
-    const db = getDb();
-    if (apiKey) {
-      const apiKeyEncrypted = encryptKey(apiKey);
-      await db.insert(aiKeys).values({ provider, apiKeyEncrypted, model }).onConflictDoUpdate({
-        target: aiKeys.provider,
-        set: { apiKeyEncrypted, model },
-      });
-      await db.insert(aiSettings).values({ id: 1, provider, apiKeyEncrypted, model }).onConflictDoUpdate({
-        target: aiSettings.id,
-        set: { provider, apiKeyEncrypted, model },
-      });
-      return;
-    }
+  static async saveSettings(input: AiSettingsInput) {
+    const existing = input.id ? await this.getProfile(input.id) : null;
+    const apiKey = input.apiKey.trim() || (existing?.provider === input.provider ? existing.apiKey : '');
+    if (!input.name.trim() || !input.model.trim() || !apiKey) throw new Error('أدخل الاسم والنموذج ومفتاح API.');
+    const row = { id: existing?.id || randomUUID(), name: input.name.trim(), provider: input.provider,
+      model: input.model.trim(), apiKeyEncrypted: encryptKey(apiKey) };
+    await getDb().insert(aiProfiles).values(row).onConflictDoUpdate({ target: aiProfiles.id, set: row });
+  }
 
-    const existing = await AiRepository.getKeyForProvider(provider);
-    await db.insert(aiSettings).values({
-      id: 1,
-      provider,
-      apiKeyEncrypted: existing?.apiKey ? encryptKey(existing.apiKey) : null,
-      model,
-    }).onConflictDoUpdate({ target: aiSettings.id, set: { provider, model } });
-
-    if (existing?.apiKey) {
-      await db.insert(aiKeys).values({
-        provider,
-        apiKeyEncrypted: encryptKey(existing.apiKey),
-        model,
-      }).onConflictDoUpdate({ target: aiKeys.provider, set: { model } });
-    }
+  static async deleteProfile(id: string) {
+    await getDb().delete(aiProfiles).where(eq(aiProfiles.id, id));
   }
 }

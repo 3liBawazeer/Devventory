@@ -32,7 +32,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { AI_PROVIDERS } from '@/lib/ai-providers';
+import { AiProfile } from '@shared/features/ai/ai.types';
 
 // Standard priority configuration matching project design
 const PRIORITY_CONFIG: Record<
@@ -131,12 +131,9 @@ export const AiExtractItemsModal: React.FC<Props> = ({
   const [newItemTitle, setNewItemTitle] = useState('');
   const extractionRequest = useRef(0);
 
-  // Available active models
-  const [availableProviders, setAvailableProviders] = useState<Array<{ provider: string; model: string }>>([
-    { provider: 'gemini', model: 'gemini-3.5-flash' },
-  ]);
-  const [selectedProvider, setSelectedProvider] = useState<string>('gemini');
-  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.5-flash');
+  const [availableProfiles, setAvailableProfiles] = useState<AiProfile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState('');
+  const [loadingProfiles, setLoadingProfiles] = useState(false);
 
   // Extract clean text and word count
   const { plainText, wordCount } = useMemo(() => {
@@ -155,34 +152,24 @@ export const AiExtractItemsModal: React.FC<Props> = ({
     setIsAddingItem(false);
     setNewItemTitle('');
 
+    setAvailableProfiles([]);
+    setSelectedProfileId('');
+    setLoadingProfiles(true);
     if (aiRepository.isAvailable()) {
       aiRepository.getSettings().then((res: any) => {
         if (!active) return;
-        if (res.success && res.data) {
-          const saved: Array<{ provider: string; model: string }> = res.data.savedProviders || [];
-          if (!saved.some((p) => p.provider === 'ollama')) {
-            saved.push({ provider: 'ollama', model: 'deepseek-r1' });
-          }
-          setAvailableProviders(saved.length > 0 ? saved : [{ provider: 'gemini', model: 'gemini-3.5-flash' }]);
-
-          const activeProv = res.data.provider || saved[0]?.provider || 'gemini';
-          const activeMod = res.data.model || saved[0]?.model || 'gemini-3.5-flash';
-
-          setSelectedProvider(activeProv);
-          setSelectedModel(activeMod);
-        }
-      }).catch(() => {});
+        if (!res.success) throw new Error(res.error || 'تعذر تحميل النماذج');
+        const saved: AiProfile[] = (res.data?.profiles || []).filter((p: AiProfile) => p.hasKey);
+        setAvailableProfiles(saved);
+        setSelectedProfileId(saved[0]?.id || '');
+      }).catch((e: Error) => { if (active) setError(e.message); })
+        .finally(() => { if (active) setLoadingProfiles(false); });
+    } else {
+      setLoadingProfiles(false);
+      setError('خدمة الذكاء الاصطناعي غير متاحة. أعد تشغيل التطبيق.');
     }
     return () => { active = false; extractionRequest.current++; };
   }, [isOpen, kind]);
-
-  const handleProviderChange = (prov: string) => {
-    setSelectedProvider(prov);
-    const pObj = AI_PROVIDERS.find((p) => p.id === prov);
-    if (pObj && pObj.models.length > 0) {
-      setSelectedModel(pObj.models[0]);
-    }
-  };
 
   const handleClose = () => {
     if (step === 'saving') return;
@@ -215,12 +202,12 @@ export const AiExtractItemsModal: React.FC<Props> = ({
         return;
       }
 
+      if (!availableProfiles.some(p => p.id === selectedProfileId && p.hasKey)) throw new Error('اختر نموذجاً محفوظاً له مفتاح API.');
       const extract = isIssues ? aiRepository.extractIssues : aiRepository.extractTasks;
       const res = await extract({
         noteContent: plainText,
         customPrompt: customPrompt.trim() || undefined,
-        provider: selectedProvider,
-        model: selectedModel,
+        profileId: selectedProfileId,
       });
       if (request !== extractionRequest.current) return;
 
@@ -346,64 +333,16 @@ export const AiExtractItemsModal: React.FC<Props> = ({
         {/* ── Prompt Step: Clean, standard form matching the project ── */}
         {step === 'prompt' && (
           <div className="space-y-3.5 text-xs pt-1 text-start" dir={dir}>
-            {/* Model & Provider selection using project Radix Select for perfect RTL */}
-            <div className="grid grid-cols-2 gap-3.5">
-              <div>
-                <label className="block font-semibold mb-1 text-start">المزود</label>
-                <Select
-                  value={selectedProvider || 'gemini'}
-                  onValueChange={handleProviderChange}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="اختر المزود..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableProviders.map((p) => {
-                      const pObj = AI_PROVIDERS.find((item) => item.id === p.provider);
-                      return (
-                        <SelectItem key={p.provider} value={p.provider}>
-                          {pObj ? pObj.name : p.provider}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="font-semibold">النموذج المحفوظ</label>
+                {onOpenSettings && <button type="button" className="text-primary hover:underline" onClick={() => { handleClose(); onOpenSettings(); }}>إضافة نموذج</button>}
               </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block font-semibold text-start">النموذج</label>
-                  {onOpenSettings && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleClose();
-                        onOpenSettings();
-                      }}
-                      className="text-[11px] text-primary hover:underline font-medium"
-                    >
-                      إدارة المفاتيح
-                    </button>
-                  )}
-                </div>
-                <Select
-                  value={selectedModel || 'gemini-3.5-flash'}
-                  onValueChange={(val) => setSelectedModel(val)}
-                >
-                  <SelectTrigger className="h-9 text-xs font-mono">
-                    <SelectValue placeholder="اختر النموذج..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(
-                      AI_PROVIDERS.find((p) => p.id === selectedProvider)?.models || (selectedModel ? [selectedModel] : [])
-                    ).map((m) => (
-                      <SelectItem key={m} value={m} className="font-mono text-xs">
-                        {m}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <Select value={selectedProfileId} onValueChange={setSelectedProfileId} disabled={loadingProfiles || !availableProfiles.length}>
+                <SelectTrigger aria-label="النموذج المحفوظ"><SelectValue placeholder={loadingProfiles ? 'جارٍ تحميل النماذج...' : 'اختر نموذجاً'} /></SelectTrigger>
+                <SelectContent>{availableProfiles.map(p => <SelectItem key={p.id} value={p.id}>{p.name} · {p.model}</SelectItem>)}</SelectContent>
+              </Select>
+              {!loadingProfiles && !availableProfiles.length && <p className="text-muted-foreground mt-2">أضف نموذجاً ومفتاح API من الإعدادات أولاً.</p>}
             </div>
 
             {/* Custom instructions */}
@@ -443,7 +382,7 @@ export const AiExtractItemsModal: React.FC<Props> = ({
                 size="sm"
                 className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium"
                 onClick={handleExtract}
-                disabled={wordCount < 3}
+                disabled={wordCount < 3 || loadingProfiles || !selectedProfileId}
               >
                 استخلاص {plural}
               </Button>
@@ -456,7 +395,7 @@ export const AiExtractItemsModal: React.FC<Props> = ({
           <div className="flex flex-col items-center justify-center py-12 gap-3" dir={dir}>
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-sm font-semibold text-foreground">جارٍ استخلاص {plural}...</p>
-            <p className="text-xs text-muted-foreground font-mono">{selectedModel}</p>
+            <p className="text-xs text-muted-foreground font-mono">{availableProfiles.find(p => p.id === selectedProfileId)?.model}</p>
           </div>
         )}
 

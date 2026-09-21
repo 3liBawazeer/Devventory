@@ -4,6 +4,10 @@ import { IpcResponse } from '@shared/core/ipc.types';
 import { AiService, AiSettingsInput } from './ai.service';
 
 export function registerAiIpc() {
+  ipcMain.handle('ai:deleteProfile', async (_event, id: string): Promise<IpcResponse> => {
+    try { await AiService.deleteProfile(id); return { success: true }; }
+    catch (err: any) { return { success: false, error: err.message || 'تعذر حذف النموذج' }; }
+  });
   ipcMain.handle('ai:saveSettings', async (_event, input: AiSettingsInput): Promise<IpcResponse> => {
     try {
       await AiService.saveSettings(input);

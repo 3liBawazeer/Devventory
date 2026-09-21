@@ -228,6 +228,16 @@ function createTablesIfNotExist(sqlite: Database.Database) {
     );
   `);
 
+  // Migrate saved connections once. Deleted profiles must not reappear on restart.
+  const hasProfiles = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_profiles'").get();
+  if (!hasProfiles) {
+    sqlite.transaction(() => {
+      sqlite.exec(`CREATE TABLE ai_profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, api_key_encrypted TEXT NOT NULL);
+        INSERT INTO ai_profiles SELECT 'legacy-' || provider, provider || ' · ' || model, provider, model, api_key_encrypted FROM ai_keys WHERE COALESCE(api_key_encrypted, '') != '';
+        INSERT OR IGNORE INTO ai_profiles SELECT 'legacy-' || provider, provider || ' · ' || model, provider, model, api_key_encrypted FROM ai_settings WHERE COALESCE(api_key_encrypted, '') != '';`);
+    })();
+  }
+
   migrateGeneralItems(sqlite);
 
   const issueColumns = sqlite.pragma('table_info(issues)') as { name: string }[];

@@ -2,7 +2,8 @@ import { ExtractionInput, ExtractionKind } from '@shared/features/ai/ai.types';
 import { buildExtractionPrompt, parseExtractionResponse } from './ai-extraction';
 import { AiRepository } from './ai.repository';
 
-export type AiSettingsInput = { provider: string; apiKey: string; model: string };
+import { AiSettingsInput } from '@shared/features/ai/ai.types';
+export type { AiSettingsInput } from '@shared/features/ai/ai.types';
 
 async function callOpenAiCompatible(
   endpoint: string,
@@ -12,7 +13,7 @@ async function callOpenAiCompatible(
   userMessage: string,
   extraHeaders: Record<string, string> = {}
 ) {
-  const reasoning = model.startsWith('o1') || model.startsWith('o3') || model.includes('reasoner') || model.includes('r1');
+  const reasoning = model.startsWith('gpt-5') || model.startsWith('gpt-6') || model.startsWith('o1') || model.startsWith('o3') || model.includes('reasoner') || model.includes('r1');
   const body: Record<string, unknown> = {
     model,
     messages: [
@@ -44,6 +45,19 @@ async function callOpenAiCompatible(
 }
 
 async function callAi(provider: string, apiKey: string, model: string, systemPrompt: string, userMessage: string) {
+  if (provider === 'openai') {
+    const response = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, instructions: systemPrompt, input: userMessage }),
+    });
+    const json = await response.json() as any;
+    if (!response.ok) throw new Error(json.error?.message || `API Error (${response.status})`);
+    const text = json.output?.flatMap((item: any) => item.content || [])
+      .filter((item: any) => item.type === 'output_text').map((item: any) => item.text).join('');
+    if (!text) throw new Error('لم يتم إرجاع أي محتوى من النموذج.');
+    return text as string;
+  }
   const compatibleEndpoints: Record<string, { url: string; headers?: Record<string, string> }> = {
     openai: { url: 'https://api.openai.com/v1/chat/completions' },
     deepseek: { url: 'https://api.deepseek.com/v1/chat/completions' },
@@ -119,8 +133,11 @@ async function callAi(provider: string, apiKey: string, model: string, systemPro
 }
 
 export class AiService {
+  static deleteProfile(id: string) { return AiRepository.deleteProfile(id); }
+
   static saveSettings(input: AiSettingsInput) {
-    return AiRepository.saveSettings(input.provider, input.apiKey, input.model);
+    if (!['openai', 'gemini', 'anthropic', 'deepseek', 'openrouter', 'ollama', 'groq'].includes(input.provider)) throw new Error('مزود غير مدعوم');
+    return AiRepository.saveSettings(input);
   }
 
   static getSettings() {
@@ -130,7 +147,8 @@ export class AiService {
   static async testConnection(input: AiSettingsInput) {
     let apiKey = input.apiKey;
     if (!apiKey && input.provider !== 'ollama') {
-      const saved = await AiRepository.getKeyForProvider(input.provider);
+      const saved = input.id ? await AiRepository.getProfile(input.id) : null;
+      if (saved && saved.provider !== input.provider) throw new Error('أدخل مفتاحاً للمزود الجديد.');
       if (!saved?.apiKey) throw new Error('لا يوجد مفتاح API أدخلته أو تم حفظه سابقاً لهذا المزود.');
       apiKey = saved.apiKey;
     }
@@ -144,17 +162,9 @@ export class AiService {
   }
 
   static async extract(kind: ExtractionKind, input: ExtractionInput) {
-    const overview = await AiRepository.getOverview();
-    const provider = input.provider || overview.provider || 'deepseek';
-    let model = input.model || overview.model || 'deepseek-reasoner';
-    let apiKey = '';
-
-    if (provider !== 'ollama') {
-      const saved = await AiRepository.getKeyForProvider(provider);
-      if (!saved?.apiKey) throw new Error(`لا يوجد مفتاح API محفوظ لمزود (${provider}). يرجى إضافة المفتاح من الإعدادات.`);
-      apiKey = saved.apiKey;
-      if (!input.model) model = saved.model || model;
-    }
+    if (!input.profileId) throw new Error('اختر نموذجاً محفوظاً له مفتاح API.');
+    const { provider, model, apiKey } = await AiRepository.getProfile(input.profileId);
+    if (!apiKey) throw new Error('أضف مفتاح API لهذا النموذج من الإعدادات.');
 
     const message = input.customPrompt
       ? `تعليمات إضافية: ${input.customPrompt}\n\n--- محتوى الملاحظة ---\n${input.noteContent}`

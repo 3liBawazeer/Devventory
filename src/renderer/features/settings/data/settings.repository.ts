@@ -1,7 +1,7 @@
-type AiSettingsInput = { provider: string; apiKey: string; model: string };
-type ExtractionInput = { noteContent: string; customPrompt?: string; provider?: string; model?: string };
+import { AiSettingsInput, ExtractionInput } from '@shared/features/ai/ai.types';
 
 export const aiRepository = {
+  deleteProfile: (id: string) => window.api.ai.deleteProfile(id),
   isAvailable: () => Boolean(window.api?.ai),
   getSettings: () => window.api.ai.getSettings(),
   saveSettings: (input: AiSettingsInput) => window.api.ai.saveSettings(input),

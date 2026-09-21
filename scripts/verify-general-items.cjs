@@ -132,6 +132,9 @@ async function main() {
     assert.equal(missingLink.success, false);
     // Exercise both real AI IPC routes without calling an external provider.
     api.registerAiIpc();
+    const profileSave = await api.handlers.get('ai:saveSettings')({}, { name: 'Fixture', provider: 'ollama', model: 'fixture', apiKey: 'http://localhost:11434' });
+    assert.equal(profileSave.success, true, profileSave.error);
+    const profileId = (await api.handlers.get('ai:getSettings')({})).data.profiles[0].id;
     const originalFetch = global.fetch;
     try {
       for (const kind of ['tasks', 'issues']) {
@@ -141,7 +144,7 @@ async function main() {
           assert.ok(request.messages[0].content.includes(`"${kind}"`));
           return { ok: true, json: async () => ({ message: { content: JSON.stringify({ [kind]: [item, null, { title: '' }] }) } }) };
         };
-        const extracted = await api.handlers.get(kind === 'issues' ? 'ai:extractIssues' : 'ai:extractTasks')({}, { provider: 'ollama', model: 'fixture', noteContent: 'A note about bugs and work to do' });
+        const extracted = await api.handlers.get(kind === 'issues' ? 'ai:extractIssues' : 'ai:extractTasks')({}, { profileId, noteContent: 'A note about bugs and work to do' });
         assert.equal(extracted.success, true, extracted.error);
         assert.equal(extracted.data.length, 1);
         assert.equal(extracted.data[0].priority, item.priority);
@@ -153,7 +156,7 @@ async function main() {
       }
       for (const [content, expectedSuccess] of [['```json\n{"issues":[]}\n```', true], ['not JSON', false], ['{"tasks":[]}', false]]) {
         global.fetch = async () => ({ ok: true, json: async () => ({ message: { content } }) });
-        const result = await api.handlers.get('ai:extractIssues')({}, { provider: 'ollama', noteContent: 'A note with no reported issues' });
+        const result = await api.handlers.get('ai:extractIssues')({}, { profileId, noteContent: 'A note with no reported issues' });
         assert.equal(result.success, expectedSuccess);
         if (expectedSuccess) assert.deepEqual(result.data, []);
       }

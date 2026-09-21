@@ -1,5 +1,6 @@
+import { AiSettingsPanel } from './components/AiSettingsPanel';
 import { systemGateway } from '@/core/system.gateway';
-import { aiRepository, backupRepository } from '@/features/settings/data/settings.repository';
+import { backupRepository } from '@/features/settings/data/settings.repository';
 import { PageHeader } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
 import {
@@ -20,10 +21,7 @@ import {
   Sparkles,
   Cpu,
   ExternalLink,
-  Eye,
-  EyeOff,
   Loader2,
-  AlertCircle,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -31,279 +29,10 @@ import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { cn } from '../../lib/utils';
-import { AI_PROVIDERS } from '../../lib/ai-providers';
 import logoOutline from '../../assets/devventory-logo-outline.png';
 import { APP_VERSION } from '@shared/constants/app';
 
 type SettingsTab = 'language' | 'ai' | 'guide' | 'shortcuts' | 'backup';
-
-const AiSettingsTabContent: React.FC<{ isRTL: boolean }> = () => {
-  const [selectedProvider, setSelectedProvider] = useState('deepseek');
-  const [model, setModel] = useState('deepseek-reasoner');
-  const [apiKey, setApiKey] = useState('');
-  const [showKey, setShowKey] = useState(false);
-  const [savedProviders, setSavedProviders] = useState<Array<{ provider: string; model: string; hasKey: boolean }>>([]);
-  const [isTesting, setIsTesting] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [testResult, setTestResult] = useState<'idle' | 'ok' | 'error'>('idle');
-  const [testError, setTestError] = useState('');
-
-  const prov = AI_PROVIDERS.find((p) => p.id === selectedProvider) || AI_PROVIDERS[0];
-
-  useEffect(() => {
-    if (aiRepository.isAvailable()) {
-      aiRepository
-        .getSettings()
-        .then((res: any) => {
-          if (res.success && res.data) {
-            setSelectedProvider(res.data.provider || 'deepseek');
-            setModel(res.data.model || 'deepseek-reasoner');
-            setSavedProviders(res.data.savedProviders || []);
-          }
-        })
-        .catch(() => {});
-    }
-  }, []);
-
-  const handleProviderSelect = (pId: string) => {
-    setSelectedProvider(pId);
-    const p = AI_PROVIDERS.find((item) => item.id === pId);
-    if (p) setModel(p.models[0]);
-    setApiKey('');
-    setTestResult('idle');
-    setTestError('');
-  };
-
-  const handleTest = async () => {
-    const hasKey = savedProviders.some((sp) => sp.provider === selectedProvider && sp.hasKey);
-    if (selectedProvider !== 'ollama' && !apiKey && !hasKey) return;
-    if (!aiRepository.isAvailable()) {
-      setTestError('خدمة الذكاء الاصطناعي غير متوفرة في هذه الجلسة. أعد تشغيل التطبيق.');
-      return;
-    }
-
-    setIsTesting(true);
-    setTestResult('idle');
-    setTestError('');
-    try {
-      const res = await aiRepository.testConnection({
-        provider: selectedProvider,
-        apiKey: apiKey || '',
-        model,
-      });
-      if (res.success) {
-        setTestResult('ok');
-      } else {
-        setTestResult('error');
-        setTestError(res.error || 'فشل الاتصال بالنموذج');
-      }
-    } catch (e: any) {
-      setTestResult('error');
-      setTestError(e.message || 'خطأ في الاتصال');
-    } finally {
-      setIsTesting(false);
-    }
-  };
-
-  const handleSave = async () => {
-    const hasKey = savedProviders.some((sp) => sp.provider === selectedProvider && sp.hasKey);
-    if (selectedProvider !== 'ollama' && !apiKey && !hasKey) return;
-    if (!aiRepository.isAvailable()) {
-      setTestError('خدمة الذكاء الاصطناعي غير متوفرة في هذه الجلسة. أعد تشغيل التطبيق.');
-      return;
-    }
-
-    setIsSaving(true);
-    setTestError('');
-    try {
-      const res = await aiRepository.saveSettings({
-        provider: selectedProvider,
-        apiKey: apiKey || '',
-        model,
-      });
-      if (res.success) {
-        setTestResult('ok');
-        const overview = await aiRepository.getSettings();
-        if (overview.success && overview.data) {
-          setSavedProviders(overview.data.savedProviders || []);
-        }
-      } else {
-        setTestResult('error');
-        setTestError(res.error || 'فشل الحفظ');
-      }
-    } catch (e: any) {
-      setTestResult('error');
-      setTestError(e.message || 'حدث خطأ عند الحفظ');
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const currentHasKey = savedProviders.some((sp) => sp.provider === selectedProvider && sp.hasKey);
-
-  return (
-    <div className="space-y-6 animate-in fade-in-0 duration-150">
-      <div>
-        <h2 className="text-base font-bold text-foreground tracking-tight flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-purple-400" />
-          إدارة نماذج ومفاتيح الذكاء الاصطناعي (AI Models & Keys)
-        </h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          أدخل مفاتيح API للمزودات المفضلة لديك واستمتع بجميع نماذج الذكاء الاصطناعي مباشرة في الملاحظات والمهام.
-        </p>
-      </div>
-
-      {/* Grid of Providers */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        {AI_PROVIDERS.map((p) => {
-          const isSaved = savedProviders.some((sp) => sp.provider === p.id && sp.hasKey);
-          const isSelected = selectedProvider === p.id;
-          return (
-            <div
-              key={p.id}
-              onClick={() => handleProviderSelect(p.id)}
-              className={cn(
-                'p-3 rounded-xl border cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-2',
-                isSelected
-                  ? 'border-purple-500/80 bg-purple-950/20 shadow-subtle ring-1 ring-purple-500/50'
-                  : 'border-border/60 hover:border-border/80 hover:bg-secondary/30'
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground">{p.name}</span>
-                {isSaved ? (
-                  <Badge variant="secondary" className="text-[9px] bg-emerald-500/15 text-emerald-400 border-emerald-500/30">
-                    مُفعّل ✓
-                  </Badge>
-                ) : p.id === 'ollama' ? (
-                  <Badge variant="secondary" className="text-[9px]">
-                    محلي
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="text-[9px] text-muted-foreground">
-                    غير مضاف
-                  </Badge>
-                )}
-              </div>
-              <p className="text-[10px] text-muted-foreground truncate">{p.models[0]}</p>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Selected Provider Form Card */}
-      <Card className="border-purple-500/30">
-        <CardHeader className="py-3 px-4 border-b border-border/60 bg-purple-950/10">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-xs font-bold text-purple-300 flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-purple-400" />
-              إعدادات {prov.label}
-            </CardTitle>
-            <button
-              type="button"
-              onClick={() => systemGateway.openExternal(prov.docsUrl)}
-              className="text-[11px] text-purple-400 hover:text-purple-300 flex items-center gap-1 hover:underline"
-            >
-              <ExternalLink className="h-3 w-3" />
-              احصل على مفتاح API
-            </button>
-          </div>
-        </CardHeader>
-
-        <CardContent className="p-4 space-y-4 text-xs">
-          {/* Model selector */}
-          <div className="space-y-1.5">
-            <label className="block font-semibold text-foreground">النموذج النشط</label>
-            <select
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="flex h-9 w-full items-center rounded-md border border-input bg-background/50 px-3 py-2 text-xs shadow-sm focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
-              style={{ direction: 'rtl' }}
-            >
-              {prov.models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* API Key input */}
-          <div className="space-y-1.5">
-            <label className="block font-semibold text-foreground">{prov.keyLabel}</label>
-            <div className="relative">
-              <Input
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={
-                  currentHasKey
-                    ? '•••••••• (مفتاح محفوظ — اتركه فارغاً للاحتفاظ به)'
-                    : prov.keyPlaceholder
-                }
-                className="h-9 pr-9 font-mono text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((v) => !v)}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-
-            {currentHasKey && !apiKey && (
-              <p className="text-[10px] text-emerald-400 flex items-center gap-1 font-medium pt-0.5">
-                <Check className="h-3 w-3" />
-                المفتاح محفوظ ومشفر آمن محلياً
-              </p>
-            )}
-          </div>
-
-          {/* Alert / Test result */}
-          {testResult === 'ok' && (
-            <div className="flex items-center gap-2 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2 text-xs">
-              <Check className="h-4 w-4 shrink-0" />
-              <span>الاتصال ناجح وتم تعيين المزود بنجاح!</span>
-            </div>
-          )}
-          {testResult === 'error' && (
-            <div className="flex items-start gap-2 text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2 text-xs">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span className="break-all">{testError}</span>
-            </div>
-          )}
-
-          {/* Action buttons */}
-          <div className="flex items-center gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs gap-1.5"
-              disabled={(selectedProvider !== 'ollama' && !apiKey && !currentHasKey) || isTesting}
-              onClick={handleTest}
-            >
-              {isTesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              اختبار الاتصال
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 text-xs gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium shadow-subtle mr-auto"
-              disabled={(selectedProvider !== 'ollama' && !apiKey && !currentHasKey) || isSaving}
-              onClick={handleSave}
-            >
-              {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-              حفظ المفتاح وتعيينه كافتراضي
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-};
 
 export const SettingsView: React.FC = () => {
   const { language, setLanguage, isRTL, t } = useLanguage();
@@ -349,10 +78,16 @@ export const SettingsView: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (!savedLanguageNotification) return;
+    const timer = window.setTimeout(() => setSavedLanguageNotification(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [language, savedLanguageNotification]);
+
   const handleSelectLanguage = (newLang: 'ar' | 'en') => {
+    if (newLang === language) return;
     setLanguage(newLang);
     setSavedLanguageNotification(true);
-    setTimeout(() => setSavedLanguageNotification(false), 2500);
   };
 
   const shortcutsList = [
@@ -483,98 +218,83 @@ export const SettingsView: React.FC = () => {
       </aside>
 
       {/* ===================== MAIN CONTENT AREA ===================== */}
-      <main className="page-shell flex-1 overflow-y-auto">
+      <main className="page-shell flex-1 overflow-y-auto" style={activeTab === 'ai' || activeTab === 'language' ? { maxWidth: 'none' } : undefined}>
         <PageHeader breadcrumbs={[{ label: t.common.appName }, { label: t.settings.title, onClick: () => setActiveTab('language') }, { label: navTabs.find((tab) => tab.id === activeTab)?.label || t.settings.title }]} title={t.settings.title} description={isRTL ? 'إعدادات التطبيق والمظهر واللغة والنسخ الاحتياطي والتكاملات.' : 'Application appearance, language, backups and integrations.'} />
-        {/* Notification when language changes */}
-        {savedLanguageNotification && (
-          <div className="p-3 rounded-xl bg-secondary/80 border border-border/80 text-foreground text-xs font-medium flex items-center gap-2 animate-in fade-in-0 duration-150 shadow-subtle">
-            <Check className="h-4 w-4 shrink-0 text-foreground" />
-            <span>{t.settings.language.saveSuccess}</span>
-          </div>
-        )}
-
         {/* TAB: AI SETTINGS & KEYS */}
-        {activeTab === 'ai' && <AiSettingsTabContent isRTL={isRTL} />}
+        {activeTab === 'ai' && <AiSettingsPanel />}
 
         {/* TAB 0: LANGUAGE SETTINGS */}
         {activeTab === 'language' && (
-          <div className="space-y-5 animate-in fade-in-0 duration-150">
-            <div>
-              <h2 className="text-base font-bold text-foreground tracking-tight">
-                {t.settings.language.title}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {t.settings.language.description}
+          <section className="w-full overflow-hidden rounded-xl border border-border bg-card" aria-labelledby="language-heading">
+            <div className="flex items-start gap-3 border-b border-border p-5 sm:p-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Globe className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2 id="language-heading" className="text-base font-semibold text-foreground">
+                  {isRTL ? 'لغة التطبيق' : 'App language'}
+                </h2>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {isRTL ? 'اختر اللغة التي تفضّلها للقوائم والأزرار داخل التطبيق.' : 'Choose your preferred language for menus and buttons throughout the app.'}
+                </p>
+              </div>
+            </div>
+
+            <fieldset className="p-5 sm:p-6">
+              <legend className="sr-only">{isRTL ? 'اختر لغة التطبيق' : 'Choose app language'}</legend>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {([
+                  { id: 'ar', title: 'العربية', subtitle: 'Arabic', glyph: 'ع', direction: isRTL ? 'من اليمين إلى اليسار' : 'Right to left' },
+                  { id: 'en', title: 'English', subtitle: 'الإنجليزية', glyph: 'Aa', direction: isRTL ? 'من اليسار إلى اليمين' : 'Left to right' },
+                ] as const).map(option => {
+                  const selected = language === option.id;
+                  return (
+                    <label key={option.id} className="relative block cursor-pointer">
+                      <input
+                        type="radio"
+                        name="app-language"
+                        value={option.id}
+                        checked={selected}
+                        onChange={() => handleSelectLanguage(option.id)}
+                        aria-label={option.title}
+                        className="peer sr-only"
+                      />
+                      <div className={cn(
+                        'h-full rounded-xl border p-5 transition-colors peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card',
+                        selected ? 'border-primary bg-primary/5' : 'border-border bg-background hover:border-primary/40 hover:bg-accent/40'
+                      )}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span lang={option.id} aria-hidden="true" className={cn(
+                            'flex h-12 w-12 items-center justify-center rounded-lg text-xl font-semibold',
+                            selected ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                          )}>{option.glyph}</span>
+                          <span aria-hidden="true" className={cn(
+                            'flex h-5 w-5 items-center justify-center rounded-full border',
+                            selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'
+                          )}>{selected && <Check className="h-3.5 w-3.5" />}</span>
+                        </div>
+                        <div className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <span lang={option.id} className="text-base font-semibold"><bdi>{option.title}</bdi></span>
+                          <span className="text-sm text-muted-foreground"><bdi>{option.subtitle}</bdi></span>
+                        </div>
+                        <p className="mt-1.5 text-xs text-muted-foreground">{option.direction}</p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-5 py-4 text-xs sm:px-6">
+              <p className="text-muted-foreground">
+                {isRTL ? 'يُحفظ اختيارك تلقائياً ويُطبّق فوراً.' : 'Your preference is saved automatically and applied immediately.'}
+              </p>
+              <p role="status" aria-live="polite" aria-atomic="true" className="flex items-center gap-1.5 font-medium text-primary">
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                {savedLanguageNotification ? t.settings.language.saveSuccess : (isRTL ? 'اللغة الحالية: العربية' : 'Current language: English')}
               </p>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {/* Arabic Card */}
-              <div
-                onClick={() => handleSelectLanguage('ar')}
-                className={cn(
-                  'p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-3',
-                  language === 'ar'
-                    ? 'border-foreground/80 bg-secondary/40 shadow-subtle'
-                    : 'border-border/60 hover:border-border/80 hover:bg-secondary/30'
-                )}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl select-none">🇸🇦</span>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-foreground">
-                          {t.settings.language.arabic}
-                        </h3>
-                        <Badge variant="secondary" className="text-[10px] border border-border/70">
-                          الافتراضية
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {t.settings.language.arabicDesc}
-                      </p>
-                    </div>
-                  </div>
-                  {language === 'ar' && (
-                    <div className="h-5 w-5 rounded-full bg-foreground text-background flex items-center justify-center shrink-0">
-                      <Check className="h-3 w-3" />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* English Card */}
-              <div
-                onClick={() => handleSelectLanguage('en')}
-                className={cn(
-                  'p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 flex flex-col justify-between space-y-3',
-                  language === 'en'
-                    ? 'border-foreground/80 bg-secondary/40 shadow-subtle'
-                    : 'border-border/60 hover:border-border/80 hover:bg-secondary/30'
-                )}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl select-none">🇺🇸</span>
-                    <div>
-                      <h3 className="text-sm font-bold text-foreground">
-                        {t.settings.language.english}
-                      </h3>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {t.settings.language.englishDesc}
-                      </p>
-                    </div>
-                  </div>
-                  {language === 'en' && (
-                    <div className="h-5 w-5 rounded-full bg-foreground text-background flex items-center justify-center shrink-0">
-                      <Check className="h-3 w-3" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          </section>
         )}
 
         {/* TAB 1: SYSTEM GUIDE & ABOUT */}

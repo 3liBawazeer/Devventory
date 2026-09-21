@@ -1,3 +1,4 @@
+import { AiSettingsInput, ExtractionInput } from '@shared/features/ai/ai.types';
 import { contextBridge, ipcRenderer } from 'electron';
 import { CreateProjectInput, UpdateProjectInput } from '../shared/features/projects/project.types';
 import { CreateTaskInput, UpdateTaskInput } from '../shared/features/tasks/task.types';
@@ -68,14 +69,15 @@ const api = {
       ipcRenderer.invoke('system:openInApp', data),
   },
   ai: {
+    deleteProfile: (id: string) => ipcRenderer.invoke('ai:deleteProfile', id),
     getSettings: () => ipcRenderer.invoke('ai:getSettings'),
-    saveSettings: (input: { provider: string; apiKey: string; model: string }) =>
+    saveSettings: (input: AiSettingsInput) =>
       ipcRenderer.invoke('ai:saveSettings', input),
-    testConnection: (input: { provider: string; apiKey: string; model: string }) =>
+    testConnection: (input: AiSettingsInput) =>
       ipcRenderer.invoke('ai:testConnection', input),
-    extractTasks: (input: { noteContent: string; customPrompt?: string; provider?: string; model?: string }) =>
+    extractTasks: (input: ExtractionInput) =>
       ipcRenderer.invoke('ai:extractTasks', input),
-    extractIssues: (input: { noteContent: string; customPrompt?: string; provider?: string; model?: string }) =>
+    extractIssues: (input: ExtractionInput) =>
       ipcRenderer.invoke('ai:extractIssues', input),
   },
 };

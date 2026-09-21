@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Devventory — LinkedIn Posts</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0e1a;
+            --bg-secondary: #111827;
+            --bg-card: #1a2035;
+            --bg-card-hover: #1f2847;
+            --accent-blue: #0071ce;
+            --accent-cyan: #3ee6f4;
+            --accent-gradient: linear-gradient(135deg, #0071ce 0%, #3ee6f4 100%);
+            --text-primary: #f0f4ff;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-color: rgba(62, 230, 244, 0.12);
+            --border-glow: rgba(62, 230, 244, 0.3);
+            --shadow-glow: 0 0 40px rgba(0, 113, 206, 0.15);
+            --radius: 20px;
+            --radius-sm: 12px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Background animation */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: 
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 113, 206, 0.15), transparent),
+                radial-gradient(ellipse 60% 40% at 80% 100%, rgba(62, 230, 244, 0.08), transparent),
+                radial-gradient(ellipse 40% 30% at 10% 60%, rgba(0, 113, 206, 0.06), transparent);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 24px 80px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Hero Section */
+        .hero {
+            text-align: center;
+            padding: 60px 20px 50px;
+            position: relative;
+        }
+
+        .hero-logo {
+            width: 80px;
+            height: 80px;
+            border-radius: 20px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 32px rgba(0, 113, 206, 0.3);
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .hero h1 {
+            font-family: 'Inter', sans-serif;
+            font-size: 2.8rem;
+            font-weight: 800;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 12px;
+            letter-spacing: -0.02em;
+        }
+
+        .hero p {
+            font-size: 1.15rem;
+            color: var(--text-secondary);
+            max-width: 550px;
+            margin: 0 auto;
+            line-height: 1.8;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0, 113, 206, 0.12);
+            border: 1px solid rgba(0, 113, 206, 0.25);
+            border-radius: 50px;
+            padding: 8px 20px;
+            font-size: 0.85rem;
+            color: var(--accent-cyan);
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .hero-badge::before {
+            content: '✨';
+        }
+
+        /* Section Title */
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin: 50px 0 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .section-title::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(to left, transparent, var(--border-color));
+        }
+
+        /* Post Card */
+        .post-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 0;
+            margin-bottom: 28px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .post-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: var(--radius);
+            padding: 1px;
+            background: linear-gradient(135deg, rgba(62, 230, 244, 0.15), transparent 40%, transparent 60%, rgba(0, 113, 206, 0.15));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.4s;
+        }
+
+        .post-card:hover {
+            transform: translateY(-3px);
+            border-color: var(--border-glow);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .post-card:hover::before {
+            opacity: 1;
+        }
+
+        .post-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 24px 28px 0;
+        }
+
+        .post-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .post-number {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--accent-gradient);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Inter', sans-serif;
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: #fff;
+            flex-shrink: 0;
+        }
+
+        .post-meta {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .post-style {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .post-tone {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .post-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-copy {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(62, 230, 244, 0.08);
+            border: 1px solid rgba(62, 230, 244, 0.2);
+            border-radius: 10px;
+            padding: 8px 16px;
+            color: var(--accent-cyan);
+            font-family: 'IBM Plex Sans Arabic', sans-serif;
+            font-size: 0.82rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-copy:hover {
+            background: rgba(62, 230, 244, 0.15);
+            border-color: rgba(62, 230, 244, 0.4);
+            transform: scale(1.03);
+        }
+
+        .btn-copy.copied {
+            background: rgba(34, 197, 94, 0.15);
+            border-color: rgba(34, 197, 94, 0.3);
+            color: #22c55e;
+        }
+
+        .btn-copy svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .post-body {
+            padding: 20px 28px 28px;
+        }
+
+        .post-content {
+            font-size: 0.95rem;
+            line-height: 2;
+            color: var(--text-primary);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            direction: rtl;
+            text-align: right;
+        }
+
+        .post-content .hashtags {
+            color: var(--accent-blue);
+            font-weight: 500;
+        }
+
+        .post-divider {
+            height: 1px;
+            background: var(--border-color);
+            margin: 16px 28px;
+        }
+
+        .post-footer {
+            padding: 0 28px 20px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .char-count {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-family: 'Inter', sans-serif;
+        }
+
+        .post-tag {
+            font-size: 0.72rem;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-weight: 500;
+        }
+
+        .tag-storytelling {
+            background: rgba(168, 85, 247, 0.12);
+            color: #c084fc;
+            border: 1px solid rgba(168, 85, 247, 0.2);
+        }
+
+        .tag-technical {
+            background: rgba(0, 113, 206, 0.12);
+            color: #60a5fa;
+            border: 1px solid rgba(0, 113, 206, 0.2);
+        }
+
+        .tag-motivational {
+            background: rgba(234, 179, 8, 0.12);
+            color: #fbbf24;
+            border: 1px solid rgba(234, 179, 8, 0.2);
+        }
+
+        .tag-professional {
+            background: rgba(34, 197, 94, 0.12);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.2);
+        }
+
+        .tag-casual {
+            background: rgba(251, 146, 60, 0.12);
+            color: #fb923c;
+            border: 1px solid rgba(251, 146, 60, 0.2);
+        }
+
+        .tag-arabic {
+            background: rgba(236, 72, 153, 0.12);
+            color: #f472b6;
+            border: 1px solid rgba(236, 72, 153, 0.2);
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--bg-card);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            border-radius: 14px;
+            padding: 14px 28px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+            color: #4ade80;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(20px);
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .toast svg {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+
+        /* Tips Section */
+        .tips-card {
+            background: linear-gradient(135deg, rgba(0, 113, 206, 0.08), rgba(62, 230, 244, 0.05));
+            border: 1px solid rgba(62, 230, 244, 0.15);
+            border-radius: var(--radius);
+            padding: 28px;
+            margin-top: 40px;
+        }
+
+        .tips-card h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tips-card ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .tips-card li {
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            line-height: 1.7;
+            padding-right: 20px;
+            position: relative;
+        }
+
+        .tips-card li::before {
+            content: '→';
+            position: absolute;
+            right: 0;
+            color: var(--accent-blue);
+            font-weight: 600;
+        }
+
+        /* Responsive */
+        @media (max-width: 640px) {
+            .hero h1 { font-size: 2rem; }
+            .hero p { font-size: 1rem; }
+            .post-body { padding: 16px 20px 20px; }
+            .post-header { padding: 20px 20px 0; }
+            .post-divider { margin: 12px 20px; }
+            .post-footer { padding: 0 20px 16px; }
+            .container { padding: 20px 16px 60px; }
+        }
+
+        /* Scroll animations */
+        .post-card {
+            opacity: 0;
+            transform: translateY(30px);
+            animation: fadeInUp 0.6s ease forwards;
+        }
+
+        .post-card:nth-child(1) { animation-delay: 0.1s; }
+        .post-card:nth-child(2) { animation-delay: 0.2s; }
+        .post-card:nth-child(3) { animation-delay: 0.3s; }
+        .post-card:nth-child(4) { animation-delay: 0.4s; }
+        .post-card:nth-child(5) { animation-delay: 0.5s; }
+        .post-card:nth-child(6) { animation-delay: 0.6s; }
+
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- Hero -->
+    <div class="hero">
+        <div class="hero-badge">منشورات LinkedIn جاهزة للنشر</div>
+        <h1>Devventory</h1>
+        <p>اختر المنشور اللي يعجبك، انسخه، وانشره على LinkedIn مباشرة 🚀</p>
+    </div>
+
+    <!-- Posts -->
+    <div class="section-title">📝 المنشورات</div>
+
+    <!-- Post 1: القصة الشخصية (طويل ومفصل) -->
+    <div class="post-card">
+        <div class="post-header">
+            <div class="post-label">
+                <div class="post-number">1</div>
+                <div class="post-meta">
+                    <span class="post-style">القصة الشخصية — الأسلوب القصصي</span>
+                    <span class="post-tone">طويل ومفصل • أفضل أداء على LinkedIn</span>
+                </div>
+            </div>
+            <div class="post-actions">
+                <button class="btn-copy" onclick="copyPost(this)" data-post="post1">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    نسخ
+                </button>
+            </div>
+        </div>
+        <div class="post-body">
+            <div class="post-content" id="post1">كل مطوّر يعرف الإحساس..
+
+تفتح مشروع قديم وتقعد تدور: وين الريبو؟ وش كان الـ stack؟ وش السيرفر اللي كنت أستخدمه؟ وكم كنت أدفع على الـ hosting؟
+
+أنا كنت أعاني من نفس المشكلة بالضبط. عندي أكثر من ٢٠ مشروع — بين شغل شخصي وفريلانس ومشاريع تعلّم — وكل مشروع له ملاحظاته، تاسكاته، باقاته، وسيرفراته. كنت أتنقل بين Notion و Notes و Excel وأحياناً ملفات txt عشوائية على سطح المكتب.
+
+في يوم قلت: خلاص، بأسوي شي يحل لي هالفوضى.
+
+فبنيت Devventory 🛠️
+
+تطبيق Desktop مبني بـ Electron + React + TypeScript + SQLite — يشتغل بالكامل Offline، بدون حسابات، وبدون سيرفرات. كل بياناتك عندك على جهازك.
+
+وش يسوي بالضبط؟
+
+📁 تجمع كل مشاريعك في مكان واحد — مع روابط الريبو، الـ stack، روابط الـ deployment
+✅ تاسكات لكل مشروع — بأولويات وتواريخ وفلاتر
+📝 ملاحظات بمحرر نصوص متقدم (Tiptap) — يدعم أكواد وجداول وصور
+🐛 تتبع الـ bugs والمشاكل التقنية لكل مشروع
+☁️ تراقب تكاليف الاشتراكات والخدمات السحابية (AWS, Vercel, OpenAI...)
+🔍 Command Palette بـ ⌘K تبحث في كل شي بلحظة
+🤖 تكامل مع AI — تحوّل ملاحظاتك إلى تاسكات تلقائياً
+🌐 يدعم العربية والإنجليزية بالكامل
+💾 نسخ احتياطي وتصدير JSON بضغطة زر
+
+واحد من أصحابي شاف التطبيق على جهازي وقال لي: "ليش ما تنزله للناس؟"
+
+فقلت: فعلاً، ليش لا؟ يمكن أحد يعاني من نفس المشكلة.
+
+فأطلقته Open Source على GitHub 🎉
+
+الرابط:
+🔗 github.com/3liBawazeer/devventory
+
+لو أنت مطوّر وتبي مكان واحد تدير فيه كل مشاريعك بدون ما تحتاج إنترنت أو حسابات — جرّبه.
+
+ولو عجبك، Star ⭐ على الريبو تفرق معي كثير.
+
+<span class="hashtags">#OpenSource #DevTools #Electron #React #TypeScript #المطورين #برمجة #Devventory #مطور #أدوات_مطورين #ProjectManagement</span></div>
+        </div>
+        <div class="post-divider"></div>
+        <div class="post-footer">
+            <span class="post-tag tag-storytelling">قصصي</span>
+            <span class="post-tag tag-arabic">عربي</span>
+            <span class="char-count" id="count1"></span>
+        </div>
+    </div>
+
+    <!-- Post 2: احترافي إنجليزي -->
+    <div class="post-card">
+        <div class="post-header">
+            <div class="post-label">
+                <div class="post-number">2</div>
+                <div class="post-meta">
+                    <span class="post-style">Professional English — إنجليزي احترافي</span>
+                    <span class="post-tone">للجمهور العالمي • تقني واحترافي</span>
+                </div>
+            </div>
+            <div class="post-actions">
+                <button class="btn-copy" onclick="copyPost(this)" data-post="post2">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    نسخ
+                </button>
+            </div>
+        </div>
+        <div class="post-body">
+            <div class="post-content" id="post2" dir="ltr" style="text-align: left;">I built a tool to solve my own problem — and decided to open-source it.
+
+As a developer, I manage 20+ projects across personal work, freelance, and learning experiments. Each project has its own repos, tech stack, deployment URLs, cloud costs, tasks, notes, and bugs.
+
+My "system" was scattered across Notion, Apple Notes, spreadsheets, and random .txt files on my desktop. Sound familiar?
+
+So I built Devventory — a unified developer workspace.
+
+It's a desktop app (Electron + React + TypeScript + SQLite) that runs 100% offline. No accounts. No servers. No subscriptions. Your data stays on your machine.
+
+What it does:
+
+→ Organize all your projects in one place with Git URLs, tech stack, and deployment links
+→ Task management with priorities, due dates, and filters
+→ Rich text notes with code blocks, tables, and syntax highlighting
+→ Bug/issue tracker per project
+→ Cloud cost monitor (track what you spend on AWS, Vercel, OpenAI, etc.)
+→ Global Command Palette (⌘K) for instant search across everything
+→ AI integration — paste meeting notes, get structured tasks automatically
+→ Full Arabic + English localization (RTL/LTR)
+→ One-click backup and JSON export
+
+A friend saw it on my machine and said: "Why don't you release this?"
+
+So here it is — free and open source.
+
+🔗 github.com/3liBawazeer/devventory
+
+If you're a developer who wants a single, privacy-first workspace for all your projects — give it a try.
+
+And if you find it useful, a ⭐ on GitHub would mean the world.
+
+<span class="hashtags">#OpenSource #DevTools #Electron #React #TypeScript #DeveloperExperience #Productivity #BuildInPublic #SideProject #Devventory</span></div>
+        </div>
+        <div class="post-divider"></div>
+        <div class="post-footer">
+            <span class="post-tag tag-professional">احترافي</span>
+            <span class="post-tag tag-technical">إنجليزي</span>
+            <span class="char-count" id="count2"></span>
+        </div>
+    </div>
+
+    <!-- Post 3: قصير ومباشر -->
+    <div class="post-card">
+        <div class="post-header">
+            <div class="post-label">
+                <div class="post-number">3</div>
+                <div class="post-meta">
+                    <span class="post-style">قصير ومباشر — Hook قوي</span>
+                    <span class="post-tone">سريع ومؤثر • يشد الانتباه</span>
+                </div>
+            </div>
+            <div class="post-actions">
+                <button class="btn-copy" onclick="copyPost(this)" data-post="post3">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    نسخ
+                </button>
+            </div>
+        </div>
+        <div class="post-body">
+            <div class="post-content" id="post3">وقّفت استخدام ٥ أدوات مختلفة عشان أدير مشاريعي.
+
+وسويت أداة واحدة بدالهم.
+
+كنت أستخدم:
+❌ Notion — للملاحظات
+❌ Excel — لتتبع التكاليف
+❌ Apple Notes — للأفكار السريعة
+❌ GitHub Issues — للباقز
+❌ ملفات عشوائية — للباقي
+
+الحين كل شي في مكان واحد: Devventory
+
+✅ مشاريع + تاسكات + ملاحظات + باقز + تكاليف
+✅ يشتغل Offline بالكامل
+✅ بدون حسابات أو اشتراكات
+✅ بياناتك على جهازك فقط
+✅ عربي + إنجليزي
+✅ Open Source ومجاني
+
+سويته لنفسي أول شي. صاحبي شافه وقال: "نزّله للناس."
+
+ها هو:
+🔗 github.com/3liBawazeer/devventory
+
+⭐ لو عجبك، Star على الريبو يسعدني.
+
+<span class="hashtags">#DevTools #OpenSource #برمجة #مطورين #Devventory #Electron #React</span></div>
+        </div>
+        <div class="post-divider"></div>
+        <div class="post-footer">
+            <span class="post-tag tag-casual">مباشر</span>
+            <span class="post-tag tag-arabic">عربي</span>
+            <span class="char-count" id="count3"></span>
+        </div>
+    </div>
+
+    <!-- Post 4: تقني مفصل -->
+    <div class="post-card">
+        <div class="post-header">
+            <div class="post-label">
+                <div class="post-number">4</div>
+                <div class="post-meta">
+                    <span class="post-style">الأسلوب التقني — Behind the scenes</span>
+                    <span class="post-tone">للمطورين المهتمين بالتفاصيل التقنية</span>
+                </div>
+            </div>
+            <div class="post-actions">
+                <button class="btn-copy" onclick="copyPost(this)" data-post="post4">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    نسخ
+                </button>
+            </div>
+        </div>
+        <div class="post-body">
+            <div class="post-content" id="post4">بنيت تطبيق Desktop كامل من الصفر — وهذي التقنيات اللي استخدمتها 👇
+
+المشروع: Devventory — workspace موحّد للمطورين يجمع المشاريع والتاسكات والملاحظات والباقز وتكاليف الخدمات السحابية.
+
+الـ Tech Stack:
+
+⚡ Electron 34 — لبناء التطبيق كـ native desktop app
+⚛️ React 18 + TypeScript 5.7 — للواجهة
+🎨 Tailwind CSS 3 + Radix UI — للتصميم والـ components
+📝 Tiptap 3 — محرر نصوص غني يدعم أكواد وجداول وصور
+🗄️ SQLite + better-sqlite3 — قاعدة بيانات محلية
+🔧 Drizzle ORM — للتعامل مع قاعدة البيانات بشكل type-safe
+⚡ Vite 6 — للـ bundling
+🤖 Anthropic Claude API — لميزات الـ AI (اختياري)
+
+الـ Architecture:
+بنيت التطبيق بـ feature-first layered architecture:
+
+Renderer → Feature Repository → Preload API → IPC Handler → Service → Repository → SQLite
+
+كل feature مستقلة بملفاتها: ipc.ts + service.ts + repository.ts
+عندي architecture linter يتأكد إن الـ dependency boundaries ما تنكسر.
+
+من الأشياء اللي تعلمتها:
+→ Electron + Vite + React تحتاج إعداد دقيق للـ preload و main process
+→ better-sqlite3 يحتاج electron-rebuild بعد كل install
+→ بناء تطبيق bilingual (RTL + LTR) يحتاج تخطيط من البداية
+→ الـ Command Palette (cmdk) غيّر تجربة الاستخدام بالكامل
+→ الـ AI task extraction من الملاحظات وفّر وقت كبير
+
+المشروع open source:
+🔗 github.com/3liBawazeer/devventory
+
+لو تبي تشوف كيف تبني تطبيق Electron احترافي من الصفر — الكود كله متاح.
+
+<span class="hashtags">#Electron #React #TypeScript #SQLite #DrizzleORM #TailwindCSS #OpenSource #DevTools #Devventory #BuildInPublic #تطوير #برمجة</span></div>
+        </div>
+        <div class="post-divider"></div>
+        <div class="post-footer">
+            <span class="post-tag tag-technical">تقني</span>
+            <span class="post-tag tag-arabic">عربي</span>
+            <span class="char-count" id="count4"></span>
+        </div>
+    </div>
+
+    <!-- Post 5: تحفيزي ملهم -->
+    <div class="post-card">
+        <div class="post-header">
+            <div class="post-label">
+                <div class="post-number">5</div>
+                <div class="post-meta">
+                    <span class="post-style">التحفيزي الملهم — Build in Public</span>
+                    <span class="post-tone">يلهم المطورين الجدد • يشجع على البناء</span>
+                </div>
+            </div>
+            <div class="post-actions">
+                <button class="btn-copy" onclick="copyPost(this)" data-post="post5">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    نسخ
+                </button>
+            </div>
+        </div>
+        <div class="post-body">
+            <div class="post-content" id="post5">أفضل مشاريعك هي اللي تسويها عشان تحل مشكلتك أنت.
+
+مو عشان تبيعها.
+مو عشان تبهر أحد.
+مو عشان Portfolio.
+
+عشان حياتك تصير أسهل.
+
+قبل كم شهر كنت أضيع وقت كل ما أبي أرجع لمشروع قديم. وين الريبو؟ وش كان الـ framework؟ كم كنت أدفع على السيرفر؟ وين الملاحظات اللي كتبتها؟
+
+فقررت أسوي شي بسيط يجمع لي كل شي في مكان واحد.
+
+بديت بفكرة صغيرة...
+ثم زدت التاسكات...
+ثم الملاحظات...
+ثم تتبع التكاليف...
+ثم الـ Command Palette...
+ثم دعم العربية...
+ثم الـ AI...
+
+وفجأة صار عندي تطبيق Desktop كامل 😅
+
+واحد من أصحابي شاف التطبيق وقال: "يا أخي هذا الشي اللي كنت أدور عليه!"
+
+فقلت: إذا هو يحتاجه، أكيد في ناس ثانيين يحتاجونه.
+
+فأطلقته Open Source مجاناً 🎁
+
+الدرس: لا تستهين بالمشاكل اللي تواجهك. حلّها = مشروع. شاركها = قيمة.
+
+لو عندك فكرة تحل مشكلة حقيقية — ابدأ. حتى لو تحس إنها بسيطة.
+
+🔗 github.com/3liBawazeer/devventory
+
+ابدأ مشروعك. العالم يحتاج حلولك ✨
+
+<span class="hashtags">#OpenSource #BuildInPublic #المطورين #برمجة #تحفيز #SideProject #Devventory #مطور_عربي</span></div>
+        </div>
+        <div class="post-divider"></div>
+        <div class="post-footer">
+            <span class="post-tag tag-motivational">تحفيزي</span>
+            <span class="post-tag tag-arabic">عربي</span>
+            <span class="char-count" id="count5"></span>
+        </div>
+    </div>
+
+    <!-- Post 6: مزدوج عربي/إنجليزي -->
+    <div class="post-card">
+        <div class="post-header">
+            <div class="post-label">
+                <div class="post-number">6</div>
+                <div class="post-meta">
+                    <span class="post-style">المزدوج — عربي + إنجليزي</span>
+                    <span class="post-tone">يوصل لأكبر شريحة • الأفضل للانتشار</span>
+                </div>
+            </div>
+            <div class="post-actions">
+                <button class="btn-copy" onclick="copyPost(this)" data-post="post6">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                    نسخ
+                </button>
+            </div>
+        </div>
+        <div class="post-body">
+            <div class="post-content" id="post6">🚀 Just open-sourced my developer workspace: Devventory
+
+(عربي بالأسفل 👇)
+
+I was tired of managing 20+ projects across Notion, Notes, spreadsheets, and random files. So I built a single offline desktop app that handles everything:
+
+→ Projects, tasks, notes, bugs, and cloud costs — all in one place
+→ 100% offline — no accounts, no servers
+→ Rich text editor with code blocks and syntax highlighting
+→ AI-powered task extraction from notes
+→ Command Palette (⌘K) for instant search
+→ Full Arabic + English support
+
+Built with: Electron 34 • React 18 • TypeScript • SQLite • Drizzle ORM • Tiptap
+
+A friend saw it and said "release it." So here it is — free and open source.
+
+🔗 github.com/3liBawazeer/devventory
+
+—
+
+سويت أداة تجمع كل مشاريعي في مكان واحد.
+
+كنت أعاني من تشتت المعلومات — ريبوهات هنا، ملاحظات هناك، تكاليف في مكان ثاني. فبنيت Devventory.
+
+تطبيق Desktop يشتغل بدون إنترنت، يجمع المشاريع والتاسكات والملاحظات والباقز وتكاليف الخدمات السحابية. يدعم العربية بالكامل.
+
+سويته لنفسي أول شي. واحد من الربع شافه وعجبه. فقلت أنزله Open Source — يمكن أحد يستفيد.
+
+⭐ لو عجبك، Star على GitHub يسعدني.
+
+<span class="hashtags">#OpenSource #DevTools #Devventory #Electron #React #TypeScript #BuildInPublic #مطورين #برمجة #أدوات_مطورين</span></div>
+        </div>
+        <div class="post-divider"></div>
+        <div class="post-footer">
+            <span class="post-tag tag-professional">احترافي</span>
+            <span class="post-tag tag-casual">مزدوج</span>
+            <span class="char-count" id="count6"></span>
+        </div>
+    </div>
+
+    <!-- Tips -->
+    <div class="tips-card">
+        <h3>💡 نصائح للنشر على LinkedIn</h3>
+        <ul>
+            <li>أفضل وقت للنشر: الأحد - الخميس، من ٨ ص إلى ١٠ ص أو ٥ م إلى ٧ م</li>
+            <li>أضف صورة أو فيديو قصير للتطبيق — المنشورات بصور تحصل تفاعل ٣× أكثر</li>
+            <li>رد على كل تعليق خلال أول ساعة — هذا يرفع المنشور في الخوارزمية</li>
+            <li>شارك المنشور في ٢-٣ مجموعات LinkedIn مهتمة بالبرمجة</li>
+            <li>اطلب من أصدقائك يتفاعلون خلال أول ٣٠ دقيقة — التفاعل المبكر مهم جداً</li>
+            <li>لا تحط أكثر من ٥ هاشتاقات — LinkedIn يفضل ٣-٥ هاشتاقات</li>
+            <li>حط رابط الـ GitHub في أول تعليق بدل المنشور نفسه — LinkedIn يقلل وصول المنشورات اللي فيها روابط خارجية</li>
+        </ul>
+    </div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+    تم نسخ المنشور! ✅
+</div>
+
+<script>
+    // Character counts
+    document.addEventListener('DOMContentLoaded', () => {
+        for (let i = 1; i <= 6; i++) {
+            const postEl = document.getElementById('post' + i);
+            const countEl = document.getElementById('count' + i);
+            if (postEl && countEl) {
+                const text = postEl.innerText.trim();
+                const charCount = text.length;
+                countEl.textContent = `${charCount} حرف`;
+            }
+        }
+    });
+
+    // Copy function
+    function copyPost(btn) {
+        const postId = btn.getAttribute('data-post');
+        const postEl = document.getElementById(postId);
+        if (!postEl) return;
+
+        const text = postEl.innerText.trim();
+
+        navigator.clipboard.writeText(text).then(() => {
+            // Button state
+            btn.classList.add('copied');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                تم النسخ!
+            `;
+
+            // Show toast
+            const toast = document.getElementById('toast');
+            toast.classList.add('show');
+
+            setTimeout(() => {
+                btn.classList.remove('copied');
+                btn.innerHTML = originalHTML;
+                toast.classList.remove('show');
+            }, 2500);
+        });
+    }
+</script>
+
+</body>
+</html>
