@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { GlobalSearchResults, SearchResultItem } from '@shared/features/search/search.types';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { modKey } from '../../lib/utils';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -94,7 +95,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <Command.Input
               value={query}
               onValueChange={setQuery}
-              placeholder={isRTL ? 'اكتب للبحث أو اختار إجراء سريع... (⌘K)' : 'Type to search or choose quick action... (⌘K)'}
+              placeholder={isRTL ? `اكتب للبحث أو اختار إجراء سريع... (${modKey}K)` : `Type to search or choose quick action... (${modKey}K)`}
               className="w-full h-12 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
               autoFocus
             />

@@ -12,6 +12,7 @@ interface UseKeyboardShortcutsProps {
   onToggleSidebar?: () => void;
   onToggleTheme?: () => void;
   onCloseModal?: () => void;
+  isAnyModalOpen?: boolean;
 }
 
 export function useKeyboardShortcuts({
@@ -25,29 +26,36 @@ export function useKeyboardShortcuts({
   onToggleSidebar,
   onToggleTheme,
   onCloseModal,
+  isAnyModalOpen = false,
 }: UseKeyboardShortcutsProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isCmdOrCtrl = e.metaKey || e.ctrlKey;
       const key = e.key ? e.key.toLowerCase() : '';
+      const rawKey = e.key || '';
       const code = e.code || '';
 
-      const isN = key === 'n' || code === 'KeyN';
-      const isP = key === 'p' || code === 'KeyP';
-      const isI = key === 'i' || code === 'KeyI';
-      const isS = key === 's' || code === 'KeyS';
-      const isT = key === 't' || code === 'KeyT';
-      const isK = key === 'k' || code === 'KeyK';
-      const isB = key === 'b' || code === 'KeyB';
-      const isD = key === 'd' || code === 'KeyD';
+      // Check keys with support for Arabic keyboard layouts
+      const isN = key === 'n' || code === 'KeyN' || rawKey === 'ى' || rawKey === 'آ';
+      const isP = key === 'p' || code === 'KeyP' || rawKey === 'ح' || rawKey === '؛';
+      const isI = key === 'i' || code === 'KeyI' || rawKey === 'ه' || rawKey === '÷';
+      const isS = key === 's' || code === 'KeyS' || rawKey === 'س' || rawKey === 'ٍ';
+      const isT = key === 't' || code === 'KeyT' || rawKey === 'ف' || rawKey === 'لإ';
+      const isK = key === 'k' || code === 'KeyK' || rawKey === 'ن' || rawKey === '،';
+      const isB = key === 'b' || code === 'KeyB' || rawKey === 'لا' || rawKey === 'ل' || rawKey === 'لآ';
+      const isD = key === 'd' || code === 'KeyD' || rawKey === 'ي';
+      const isComma = key === ',' || code === 'Comma' || rawKey === '،' || rawKey === 'و';
 
-      const target = e.target as HTMLElement;
+      const target = e.target as HTMLElement | null;
       const isTyping =
-        target &&
+        !!target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable ||
-          target.closest('.tiptap-editor-content') !== null);
+          target.getAttribute('role') === 'textbox' ||
+          target.closest('.tiptap-editor-content') !== null ||
+          target.closest('input, textarea, select, [contenteditable="true"]') !== null);
 
       // Global Shortcuts that work even when typing in some inputs
 
@@ -58,10 +66,14 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      // ⌘ + B / Ctrl + B -> Toggle Sidebar (only outside rich editor)
-      if (isCmdOrCtrl && isB && !target.closest('.tiptap-editor-content')) {
+      // ⌘ + B / Ctrl + B -> Toggle Sidebar (only outside rich editor & inputs)
+      if (isCmdOrCtrl && isB && !isTyping) {
         e.preventDefault();
-        if (onToggleSidebar) onToggleSidebar();
+        if (onToggleSidebar) {
+          onToggleSidebar();
+        } else {
+          window.dispatchEvent(new CustomEvent('toggle-sidebar'));
+        }
         return;
       }
 
@@ -73,24 +85,39 @@ export function useKeyboardShortcuts({
       }
 
       // ⌘ + , -> Settings
-      if (isCmdOrCtrl && (key === ',' || code === 'Comma')) {
+      if (isCmdOrCtrl && isComma) {
         e.preventDefault();
         if (onNavigateToView) onNavigateToView('settings');
         return;
       }
 
       // ⌘ + 1 .. 6 -> Quick View Switching
-      if (isCmdOrCtrl && ['1', '2', '3', '4', '5', '6'].includes(key) && onNavigateToView) {
+      let digit: string | null = null;
+      if (['1', '2', '3', '4', '5', '6'].includes(key)) {
+        digit = key;
+      } else if (['١', '٢', '٣', '٤', '٥', '٦'].includes(rawKey)) {
+        const arabicDigits: Record<string, string> = {
+          '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6',
+        };
+        digit = arabicDigits[rawKey] || null;
+      } else if (code.startsWith('Digit') || code.startsWith('Numpad')) {
+        const match = code.match(/^(?:Digit|Numpad)([1-6])$/);
+        if (match) {
+          digit = match[1];
+        }
+      }
+
+      if (isCmdOrCtrl && digit && onNavigateToView) {
         e.preventDefault();
         const viewMap: Record<string, NavView> = {
           '1': 'dashboard',
           '2': 'projects',
           '3': 'tasks',
-          '4': 'notes',
+          '4': 'services',
           '5': 'issues',
-          '6': 'services',
+          '6': 'notes',
         };
-        const targetView = viewMap[key];
+        const targetView = viewMap[digit];
         if (targetView) onNavigateToView(targetView);
         return;
       }
@@ -101,8 +128,8 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      // Shortcuts that only trigger when NOT focused on an active input/textarea
-      if (isTyping) {
+      // Shortcuts that only trigger when NOT focused on an active input/textarea and NO modal is open
+      if (isTyping || isAnyModalOpen) {
         return;
       }
 
@@ -162,5 +189,6 @@ export function useKeyboardShortcuts({
     onToggleSidebar,
     onToggleTheme,
     onCloseModal,
+    isAnyModalOpen,
   ]);
 }

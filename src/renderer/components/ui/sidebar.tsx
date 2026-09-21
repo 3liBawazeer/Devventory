@@ -68,17 +68,43 @@ export const SidebarProvider = React.forwardRef<
     // Keyboard shortcut (⌘+B or Ctrl+B)
     React.useEffect(() => {
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (
-          event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-          (event.metaKey || event.ctrlKey)
-        ) {
+        const key = event.key ? event.key.toLowerCase() : '';
+        const rawKey = event.key || '';
+        const code = event.code || '';
+        const isB = key === 'b' || code === 'KeyB' || rawKey === 'لا' || rawKey === 'ل' || rawKey === 'لآ';
+        const isCmdOrCtrl = event.metaKey || event.ctrlKey;
+
+        if (isCmdOrCtrl && isB) {
+          const target = event.target as HTMLElement | null;
+          // Don't toggle sidebar if user is typing or inside an editor where ⌘B is used for bold text
+          if (
+            target &&
+            (target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT' ||
+              target.isContentEditable ||
+              target.getAttribute('role') === 'textbox' ||
+              target.closest('.tiptap-editor-content') !== null ||
+              target.closest('input, textarea, select, [contenteditable="true"]') !== null)
+          ) {
+            return;
+          }
+
           event.preventDefault();
           toggleSidebar();
         }
       };
 
+      const handleCustomToggle = () => {
+        toggleSidebar();
+      };
+
       window.addEventListener('keydown', handleKeyDown);
-      return () => window.removeEventListener('keydown', handleKeyDown);
+      window.addEventListener('toggle-sidebar', handleCustomToggle);
+      return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+        window.removeEventListener('toggle-sidebar', handleCustomToggle);
+      };
     }, [toggleSidebar]);
 
     const state = open ? 'expanded' : 'collapsed';

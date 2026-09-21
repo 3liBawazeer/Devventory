@@ -1,7 +1,7 @@
 import React from 'react';
 import { Search, Plus, Moon, Sun, Settings, Languages } from 'lucide-react';
 import { Button } from '../ui/button';
-import { cn } from '../../lib/utils';
+import { cn, modKey } from '../../lib/utils';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 
 interface HeaderProps {
@@ -46,7 +46,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="truncate">{t.header.searchPlaceholder}</span>
           </div>
           <kbd className="text-[10px] bg-card border border-border/60 px-1 rounded font-mono text-muted-foreground shrink-0">
-            ⌘K
+            {modKey}K
           </kbd>
         </button>
       </div>

@@ -11,7 +11,7 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { cn, modKey } from '../../lib/utils';
 import logoOutline from '../../assets/devventory-logo-outline.png';
 
 export type NavView =
@@ -46,9 +46,9 @@ export const NavbarDock: React.FC<NavbarDockProps> = ({
     { id: 'dashboard', label: 'نظرة عامة', icon: LayoutDashboard },
     { id: 'projects', label: 'المشاريع', icon: FolderKanban },
     { id: 'tasks', label: 'المهام', icon: CheckSquare },
-    { id: 'notes', label: 'الملاحظات', icon: FileText },
-    { id: 'issues', label: 'المشاكل', icon: AlertTriangle },
     { id: 'services', label: 'التكاليف', icon: Server },
+    { id: 'issues', label: 'المشاكل', icon: AlertTriangle },
+    { id: 'notes', label: 'الملاحظات', icon: FileText },
     { id: 'settings', label: 'الإعدادات', icon: Settings },
   ] as const;
 
@@ -93,7 +93,7 @@ export const NavbarDock: React.FC<NavbarDockProps> = ({
             className="h-6 px-2 rounded-md bg-secondary hover:bg-accent text-muted-foreground text-[11px] flex items-center gap-1 transition-colors font-mono"
           >
             <Search className="h-3 w-3" />
-            <span className="hidden lg:inline">⌘K</span>
+            <span className="hidden lg:inline">{modKey}K</span>
           </button>
           <button
             onClick={onToggleTheme}

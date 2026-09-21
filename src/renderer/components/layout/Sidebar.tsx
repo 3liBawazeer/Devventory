@@ -13,7 +13,7 @@ import {
   ChevronRight,
   Code,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { cn, modKey } from '../../lib/utils';
 import { useSidebar } from '../ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Project, ProjectStatus } from '@shared/features/projects/project.types';
@@ -84,11 +84,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         title={
           open
             ? isRTL
-              ? 'إخفاء الشريط الجانبي (⌘B)'
-              : 'Collapse Sidebar (⌘B)'
+              ? `إخفاء الشريط الجانبي (${modKey}B)`
+              : `Collapse Sidebar (${modKey}B)`
             : isRTL
-            ? 'إظهار الشريط الجانبي (⌘B)'
-            : 'Expand Sidebar (⌘B)'
+            ? `إظهار الشريط الجانبي (${modKey}B)`
+            : `Expand Sidebar (${modKey}B)`
         }
         className={cn(
           'absolute top-3.5 z-40 h-5 w-5 rounded-full bg-card border border-border/80 text-muted-foreground hover:text-foreground hover:bg-secondary shadow-xs flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 group',
@@ -192,9 +192,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })()}
           {([
             { id: 'tasks' as const, label: t.tasks.title, icon: CheckSquare },
+            { id: 'services' as const, label: t.services.title, icon: Server },
             { id: 'issues' as const, label: t.sidebar.issues, icon: AlertTriangle },
             { id: 'notes' as const, label: t.sidebar.notes, icon: FileText },
-            { id: 'services' as const, label: t.services.title, icon: Server },
           ]).map(({ id, label, icon: Icon }) => {
             const active = currentView === id;
             const button = <button type="button" aria-current={active ? 'page' : undefined} aria-label={label} onClick={() => onNavigate(id)}

@@ -9,6 +9,7 @@ import { noteTypeLabel } from '../../lib/entity-labels';
 import { PageHeader } from '../../components/common/PageLayout';
 import { AppScopeSelect } from '@/components/common/AppScopeSelect';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { modKey } from '../../lib/utils';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -875,7 +876,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       }
       await Promise.all([loadNoteTasks(savedNote.id), loadNoteIssues(savedNote.id)]);
       setHasUnsavedChanges(false);
-      setSaveFeedback('تم حفظ الملاحظة بنجاح (⌘S)');
+      setSaveFeedback(`تم حفظ الملاحظة بنجاح (${modKey}S)`);
       setTimeout(() => setSaveFeedback(null), 2500);
       onSuccess();
       return true;
@@ -897,11 +898,25 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     setIsAiExtractOpen(true);
   };
 
-  // Keyboard shortcut: Cmd+S / Ctrl+S to save note
+  // Keyboard shortcuts in Note Editor: Cmd/Ctrl + S, B, I, U, Z, Shift+Z, Y with full Arabic keyboard layout support
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isS = (e.key && e.key.toLowerCase() === 's') || e.code === 'KeyS';
-      if ((e.metaKey || e.ctrlKey) && isS) {
+      const isCmdOrCtrl = e.metaKey || e.ctrlKey;
+      if (!isCmdOrCtrl) return;
+
+      const key = e.key ? e.key.toLowerCase() : '';
+      const rawKey = e.key || '';
+      const code = e.code || '';
+
+      const isS = key === 's' || code === 'KeyS' || rawKey === 'س';
+      const isB = key === 'b' || code === 'KeyB' || rawKey === 'لا' || rawKey === 'ل' || rawKey === 'لآ';
+      const isI = key === 'i' || code === 'KeyI' || rawKey === 'ه';
+      const isU = key === 'u' || code === 'KeyU' || rawKey === 'ع';
+      const isZ = key === 'z' || code === 'KeyZ' || rawKey === 'ئ';
+      const isY = key === 'y' || code === 'KeyY' || rawKey === 'غ';
+
+      // Save Note: Cmd/Ctrl + S
+      if (isS) {
         e.preventDefault();
         e.stopPropagation();
         if (isSaving) return;
@@ -910,16 +925,60 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           if (hasUnsavedChanges || !currentNote) {
             handleSaveNote();
           } else {
-            setSaveFeedback('جميع التعديلات محفوظة بالفعل (⌘S)');
+            setSaveFeedback(`جميع التعديلات محفوظة بالفعل (${modKey}S)`);
             setTimeout(() => setSaveFeedback(null), 2000);
           }
         }
+        return;
+      }
+
+      // Formatting shortcuts for Editor
+      if (!editor) return;
+
+      // Bold: Cmd/Ctrl + B
+      if (isB) {
+        e.preventDefault();
+        e.stopPropagation();
+        editor.chain().focus().toggleBold().run();
+        return;
+      }
+
+      // Italic: Cmd/Ctrl + I
+      if (isI) {
+        e.preventDefault();
+        e.stopPropagation();
+        editor.chain().focus().toggleItalic().run();
+        return;
+      }
+
+      // Underline: Cmd/Ctrl + U
+      if (isU) {
+        e.preventDefault();
+        e.stopPropagation();
+        editor.chain().focus().toggleUnderline().run();
+        return;
+      }
+
+      // Redo: Cmd/Ctrl + Shift + Z or Cmd/Ctrl + Y
+      if ((isZ && e.shiftKey) || isY) {
+        e.preventDefault();
+        e.stopPropagation();
+        editor.chain().focus().redo().run();
+        return;
+      }
+
+      // Undo: Cmd/Ctrl + Z (without shift)
+      if (isZ && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        editor.chain().focus().undo().run();
+        return;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [handleSaveNote, isSaving, hasUnsavedChanges, currentNote, title]);
+  }, [handleSaveNote, isSaving, hasUnsavedChanges, currentNote, title, editor]);
 
   const completedTasksCount = tasks.filter((t) => t.status === 'done').length;
   const wordCount = editor?.getText().split(/\s+/).filter(Boolean).length || 0;

@@ -15,9 +15,13 @@ export function getPriorityLabel(priority?: string | null, isRTL: boolean = true
       return 'عالية 🟠';
     case 'medium':
       return 'متوسطة 🔵';
-    case 'low':
-      return 'منخفضة ⚪';
     default:
       return priority;
   }
 }
+
+export const isMac =
+  typeof navigator !== 'undefined' &&
+  /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+export const modKey = isMac ? '⌘' : 'Ctrl';

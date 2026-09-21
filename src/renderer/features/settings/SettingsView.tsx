@@ -28,7 +28,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
-import { cn } from '../../lib/utils';
+import { cn, isMac } from '../../lib/utils';
 import logoOutline from '../../assets/devventory-logo-outline.png';
 import { APP_VERSION } from '@shared/constants/app';
 
@@ -94,17 +94,17 @@ export const SettingsView: React.FC = () => {
     {
       category: isRTL ? 'التنقل ولوحة التحكم' : 'Navigation & Palette',
       items: [
-        { keys: ['⌘', 'K'], win: ['Ctrl', 'K'], desc: isRTL ? 'البحث الشامل ولوحة الأوامر السريعة (Command Palette)' : 'Global search and Command Palette' },
+        { keys: ['⌘', 'K'], win: ['Ctrl', 'K'], desc: isRTL ? 'البحث الشامل ولوحة الأوامر السريعة (فتح / إغلاق)' : 'Global search & Command Palette (Toggle)' },
         { keys: ['⌘', '1'], win: ['Ctrl', '1'], desc: isRTL ? 'الانتقال إلى صفحة النظرة العامة (Dashboard)' : 'Navigate to Dashboard' },
         { keys: ['⌘', '2'], win: ['Ctrl', '2'], desc: isRTL ? 'الانتقال إلى صفحة جميع المشاريع (Projects)' : 'Navigate to All Projects' },
         { keys: ['⌘', 'B'], win: ['Ctrl', 'B'], desc: isRTL ? 'إظهار / إخفاء الشريط الجانبي (Toggle Sidebar)' : 'Toggle Sidebar expand/collapse' },
-        { keys: ['⌘', '3'], win: ['Ctrl', '3'], desc: isRTL ? 'الانتقال إلى تبويب المهام في المشروع' : 'Navigate to Tasks in project' },
-        { keys: ['⌘', '4'], win: ['Ctrl', '4'], desc: isRTL ? 'الانتقال إلى تبويب الخدمات والتكاليف' : 'Navigate to Services in project' },
-        { keys: ['⌘', '5'], win: ['Ctrl', '5'], desc: isRTL ? 'الانتقال إلى تبويب المشاكل والأخطاء' : 'Navigate to Issues in project' },
-        { keys: ['⌘', '6'], win: ['Ctrl', '6'], desc: isRTL ? 'الانتقال إلى تبويب الملاحظات والتوثيق' : 'Navigate to Notes in project' },
+        { keys: ['⌘', '3'], win: ['Ctrl', '3'], desc: isRTL ? 'المهام (أو تبويب المهام في المشروع الحالي)' : 'Tasks (or Tasks tab in current project)' },
+        { keys: ['⌘', '4'], win: ['Ctrl', '4'], desc: isRTL ? 'الخدمات والتكاليف (أو تبويب الخدمات في المشروع الحالي)' : 'Services (or Services tab in current project)' },
+        { keys: ['⌘', '5'], win: ['Ctrl', '5'], desc: isRTL ? 'المشاكل والأخطاء (أو تبويب المشاكل في المشروع الحالي)' : 'Issues (or Issues tab in current project)' },
+        { keys: ['⌘', '6'], win: ['Ctrl', '6'], desc: isRTL ? 'الملاحظات والتوثيق (أو تبويب الملاحظات في المشروع الحالي)' : 'Notes (or Notes tab in current project)' },
         { keys: ['⌘', ','], win: ['Ctrl', ','], desc: isRTL ? 'الانتقال إلى صفحة الإعدادات واللغة' : 'Navigate to Settings & Language' },
         { keys: ['⌘', 'D'], win: ['Ctrl', 'D'], desc: isRTL ? 'تبديل المظهر بين الوضع الليلي والنهاري (Theme)' : 'Toggle Dark / Light Theme' },
-        { keys: ['Esc'], win: ['Esc'], desc: isRTL ? 'إغلاق النوافذ المنبثقة' : 'Close modals and popovers' },
+        { keys: ['Esc'], win: ['Esc'], desc: isRTL ? 'إغلاق النوافذ المنبثقة ولوحة الأوامر' : 'Close modals and popovers' },
       ],
     },
     {
@@ -427,6 +427,16 @@ export const SettingsView: React.FC = () => {
               </div>
             </div>
 
+            {/* Arabic / Multilingual notice banner */}
+            <div className="flex items-center gap-2.5 p-3 bg-primary/5 border border-primary/20 rounded-xl text-xs text-primary font-medium">
+              <Keyboard className="h-4 w-4 shrink-0" />
+              <span>
+                {isRTL
+                  ? 'جميع الاختصارات تعمل بتوافق تام على لوحة المفاتيح العربية والإنجليزية دون الحاجة لتبديل لغة الإدخال.'
+                  : 'All shortcuts work seamlessly on both English and Arabic keyboard layouts without needing to switch input source.'}
+              </span>
+            </div>
+
             <div className="space-y-4">
               {filteredShortcuts.map((cat, idx) => (
                 <Card key={idx}>
@@ -436,26 +446,29 @@ export const SettingsView: React.FC = () => {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-0 divide-y divide-border/40">
-                    {cat.items.map((item, iIdx) => (
-                      <div
-                        key={iIdx}
-                        className="py-2.5 px-4 flex items-center justify-between gap-4 hover:bg-secondary/20 transition-colors"
-                      >
-                        <span className="text-xs text-muted-foreground">{item.desc}</span>
-                        <div className="flex items-center gap-1 shrink-0 font-mono">
-                          {item.keys.map((k, kIdx) => (
-                            <React.Fragment key={kIdx}>
-                              <kbd className="px-1.5 py-0.5 text-[10px] font-semibold text-foreground bg-muted/40 border border-border/80 rounded shadow-subtle">
-                                {k}
-                              </kbd>
-                              {kIdx < item.keys.length - 1 && (
-                                <span className="text-[10px] text-muted-foreground">+</span>
-                              )}
-                            </React.Fragment>
-                          ))}
+                    {cat.items.map((item, iIdx) => {
+                      const displayKeys = isMac ? item.keys : (item.win || item.keys);
+                      return (
+                        <div
+                          key={iIdx}
+                          className="py-2.5 px-4 flex items-center justify-between gap-4 hover:bg-secondary/20 transition-colors"
+                        >
+                          <span className="text-xs text-muted-foreground">{item.desc}</span>
+                          <div className="flex items-center gap-1 shrink-0 font-mono">
+                            {displayKeys.map((k, kIdx) => (
+                              <React.Fragment key={kIdx}>
+                                <kbd className="px-1.5 py-0.5 text-[10px] font-semibold text-foreground bg-muted/40 border border-border/80 rounded shadow-subtle">
+                                  {k}
+                                </kbd>
+                                {kIdx < displayKeys.length - 1 && (
+                                  <span className="text-[10px] text-muted-foreground">+</span>
+                                )}
+                              </React.Fragment>
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </CardContent>
                 </Card>
               ))}

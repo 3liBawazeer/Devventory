@@ -128,9 +128,17 @@ export const App: React.FC = () => {
     setCurrentView('project_detail');
   };
 
+  const isAnyModalOpen =
+    isCommandPaletteOpen ||
+    isNewProjectModalOpen ||
+    isNewTaskModalOpen ||
+    isNewIssueModalOpen ||
+    isNewServiceModalOpen ||
+    deleteTarget !== null;
+
   // Register Keyboard Shortcuts
   useKeyboardShortcuts({
-    onOpenCommandPalette: () => setIsCommandPaletteOpen(true),
+    onOpenCommandPalette: () => setIsCommandPaletteOpen((prev) => !prev),
     onOpenNewTaskModal: () => openModalWithContext(setIsNewTaskModalOpen),
     onOpenNewNoteModal: () => handleOpenNewNote(),
     onOpenNewProjectModal: () => {
@@ -144,8 +152,12 @@ export const App: React.FC = () => {
         setCurrentView(view);
         if (view !== 'settings') setSelectedProjectId(null);
       } else if (['tasks', 'services', 'issues', 'notes'].includes(view)) {
-        setSelectedProjectId(null);
-        setCurrentView(view as NavView);
+        if (currentView === 'project_detail' && selectedProjectId !== null) {
+          setActiveProjectTab(view as ProjectTab);
+        } else {
+          setSelectedProjectId(null);
+          setCurrentView(view as NavView);
+        }
       }
     },
     onToggleTheme: toggleTheme,
@@ -157,6 +169,7 @@ export const App: React.FC = () => {
       setIsNewServiceModalOpen(false);
       setDeleteTarget(null);
     },
+    isAnyModalOpen,
   });
 
   const handleConvertNoteToTask = (note: Note) => {
