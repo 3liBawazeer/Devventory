@@ -15,7 +15,7 @@ const LanguageContext = createContext<LanguageContextType | null>(null);
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
     const saved = localStorage.getItem('devventory_language') || localStorage.getItem('monjez_language');
-    return saved === 'en' || saved === 'ar' ? saved : 'ar'; // Arabic is primary/default
+    return saved === 'en' || saved === 'ar' ? saved : 'en';
   });
 
   const isRTL = language === 'ar';

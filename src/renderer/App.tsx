@@ -74,7 +74,7 @@ export const App: React.FC = () => {
 
   // Apply Theme Class
   useEffect(() => {
-    localStorage.setItem('monjez_theme', theme);
+    localStorage.setItem('devventory_theme', theme);
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
       document.documentElement.classList.remove('light');

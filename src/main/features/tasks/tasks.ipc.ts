@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import { createTaskSchema, updateTaskSchema } from '@shared/features/tasks/task.schema';
+import { createTaskSchema, moveTaskSchema, updateTaskSchema } from '@shared/features/tasks/task.schema';
 import { IpcResponse } from '@shared/core/ipc.types';
 import { TasksService } from './tasks.service';
 
@@ -19,6 +19,10 @@ export function registerTasksIpc() {
   ipcMain.handle('tasks:update', async (_event, input: unknown): Promise<IpcResponse> => {
     try { return { success: true, data: await TasksService.update(updateTaskSchema.parse(input)) }; }
     catch (err: any) { return { success: false, error: err.message || 'تعذر تحديث المهمة' }; }
+  });
+  ipcMain.handle('tasks:move', async (_event, input: unknown): Promise<IpcResponse> => {
+    try { return { success: true, data: await TasksService.move(moveTaskSchema.parse(input)) }; }
+    catch (err: any) { return { success: false, error: err.message || 'تعذر نقل المهمة' }; }
   });
   ipcMain.handle('tasks:delete', async (_event, id: number): Promise<IpcResponse> => {
     try { return { success: true, data: await TasksService.delete(id) }; }

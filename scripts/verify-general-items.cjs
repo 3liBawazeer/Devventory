@@ -65,6 +65,7 @@ async function main() {
       db.exec(`INSERT INTO ${table}(project_id,${field},created_at,updated_at) VALUES(NULL,'General','now','now')`);
       assert.throws(() => db.exec(`UPDATE ${table} SET app_id=999 WHERE project_id IS NULL`));
     }
+    assert.ok(db.pragma('table_info(tasks)').some(column => column.name === 'position' && column.notnull === 1));
     if (mode !== 'fresh') {
       assert.deepEqual(db.prepare('SELECT note_id,issue_id FROM tasks WHERE id=1').get(), { note_id: 1, issue_id: 1 });
       assert.equal(db.prepare("SELECT seq FROM sqlite_sequence WHERE name='tasks'").get().seq, 91);
@@ -111,6 +112,30 @@ async function main() {
       assert.equal(task.data.appId, 2);
       assert.equal(task.data.noteId, note.data.id);
     }
+    const boardTasks = [];
+    for (const title of ['Board A', 'Board B', 'Board C']) {
+      const created = await api.handlers.get('tasks:create')({}, { projectId: 2, appId: 2, title, status: 'todo' });
+      assert.equal(created.success, true, created.error);
+      boardTasks.push(created.data);
+    }
+    const [boardA, boardB, boardC] = boardTasks;
+    let moved = await api.handlers.get('tasks:move')({}, { taskId: boardC.id, toStatus: 'todo', beforeTaskId: boardA.id });
+    assert.equal(moved.success, true, moved.error);
+    let ordered = db.prepare(`SELECT id FROM tasks WHERE id IN (?, ?, ?) ORDER BY position, created_at, id`).all(boardA.id, boardB.id, boardC.id).map(row => row.id);
+    assert.deepEqual(ordered, [boardC.id, boardA.id, boardB.id]);
+    moved = await api.handlers.get('tasks:move')({}, { taskId: boardA.id, toStatus: 'in_progress' });
+    assert.equal(moved.success, true, moved.error);
+    assert.equal(moved.data.status, 'in_progress');
+    assert.equal(moved.data.completedAt, null);
+    moved = await api.handlers.get('tasks:move')({}, { taskId: boardA.id, toStatus: 'done' });
+    assert.equal(moved.success, true, moved.error);
+    assert.ok(moved.data.completedAt);
+    moved = await api.handlers.get('tasks:move')({}, { taskId: boardA.id, toStatus: 'todo', afterTaskId: boardB.id });
+    assert.equal(moved.success, true, moved.error);
+    assert.equal(moved.data.completedAt, null);
+    ordered = db.prepare(`SELECT id FROM tasks WHERE id IN (?, ?, ?) AND status = 'todo' ORDER BY position, created_at, id`).all(boardA.id, boardB.id, boardC.id).map(row => row.id);
+    assert.deepEqual(ordered, [boardC.id, boardB.id, boardA.id]);
+    assert.deepEqual(db.prepare(`SELECT id FROM tasks WHERE id IN (?, ?, ?) AND status = 'todo' ORDER BY position, created_at, id`).all(boardA.id, boardB.id, boardC.id).map(row => row.id), ordered);
     const issue = await api.handlers.get('issues:create')({}, { projectId: 2, appId: note.data.appId, title: 'Issue from editor scope' });
     assert.equal(issue.success, true, issue.error);
     assert.equal(issue.data.appId, 2);

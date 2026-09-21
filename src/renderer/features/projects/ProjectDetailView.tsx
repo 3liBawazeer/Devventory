@@ -50,6 +50,10 @@ import {
   Phone,
   Activity,
   RefreshCw,
+  List,
+  Columns3,
+  Clock3,
+  Hash,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -76,6 +80,11 @@ import {
 import { NewAppModal } from '@/features/apps/components/NewAppModal';
 import { getPriorityLabel } from '../../lib/utils';
 import { ActivityLog } from '@shared/features/activity/activity.types';
+import { TaskBoard } from '@/features/tasks/components/TaskBoard';
+import { TaskStatusHeader, taskStatuses } from '@/features/tasks/components/TaskStatusHeader';
+import { TaskStatusSelect } from '@/features/tasks/components/TaskStatusSelect';
+import { EditTaskModal } from '@/features/tasks/components/EditTaskModal';
+import { DeleteConfirmDialog } from '@/components/common/DeleteConfirmDialog';
 
 export type TabType = 'activity' | 'apps' | 'tasks' | 'services' | 'issues' | 'notes';
 
@@ -156,6 +165,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [taskFilter, setTaskFilter] = useState<'all' | 'pending' | 'done'>('all');
+  const [taskView, setTaskView] = useState<'list' | 'board'>(() => localStorage.getItem('devventory_project_tasks_view') === 'board' ? 'board' : 'list');
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
 
   // Service details & edit modal states
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
@@ -312,15 +324,16 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     }
   };
 
-  const handleToggleTaskStatus = async (task: Task) => {
-    const nextStatus: TaskStatus = task.status === 'done' ? 'todo' : 'done';
+  const handleChangeTaskStatus = async (task: Task, nextStatus: TaskStatus) => {
+    if (nextStatus === task.status) return;
 
     setTasks((prevTasks) =>
       prevTasks.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t))
     );
 
     try {
-      await tasksRepository.update({ id: task.id, status: nextStatus });
+      const response = await tasksRepository.update({ id: task.id, status: nextStatus });
+      if (!response.success) throw new Error(response.error);
       void refreshActivities();
     } catch (err) {
       console.error('Failed to toggle task:', err);
@@ -501,7 +514,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   ];
 
   const filteredTasks = tasks.filter((t) => {
-    if (taskFilter === 'pending') return t.status !== 'done';
+    if (taskFilter === 'pending') return t.status === 'todo' || t.status === 'in_progress';
     if (taskFilter === 'done') return t.status === 'done';
     return true;
   });
@@ -1158,9 +1171,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       )}
 
       {/* ===================== TASKS TAB ===================== */}
-      {activeTab === 'tasks' && (
-        <div className="space-y-4 animate-in fade-in-0 duration-150">
-          {/* Quick Add Task Input & Filters */}
+        {activeTab === 'tasks' && (
+          <div className="space-y-4 animate-in fade-in-0 duration-150">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex rounded-lg border border-border bg-card p-0.5">
+                <Button variant={taskView === 'list' ? 'secondary' : 'ghost'} size="sm" onClick={() => { setTaskView('list'); localStorage.setItem('devventory_project_tasks_view', 'list'); }}><List className="h-4 w-4" />{isRTL ? 'قائمة' : 'List'}</Button>
+                <Button variant={taskView === 'board' ? 'secondary' : 'ghost'} size="sm" onClick={() => { setTaskView('board'); localStorage.setItem('devventory_project_tasks_view', 'board'); }}><Columns3 className="h-4 w-4" />{isRTL ? 'لوحة' : 'Board'}</Button>
+              </div>
+            </div>
+            {taskView === 'board' ? (
+              <TaskBoard
+                tasks={tasks}
+                projectId={projectId}
+                appId={creationAppId}
+                appNames={new Map(apps.map(app => [app.id, app.name]))}
+                noteNames={new Map(notes.map(note => [note.id, note.title]))}
+                onOpenNote={id => { const note = notes.find(item => item.id === id); if (note) onOpenEditNoteModal?.(note, selectedAppId); }}
+                onChanged={refreshTasks}
+              />
+            ) : <>
+            {/* Quick Add Task Input & Filters */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <form onSubmit={handleQuickAddTask} className="flex-1 flex items-center gap-2">
               <Input
@@ -1217,10 +1247,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               onAction={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
             />
           ) : (
-            <Card>
-              <CardContent className="p-0">
-                <div className="divide-y divide-border/40">
-                  {filteredTasks.map((task) => {
+            <div className="space-y-4">
+              {taskStatuses.map(status => {
+                const groupTasks = filteredTasks.filter(task => task.status === status);
+                if (!groupTasks.length) return null;
+                return <Card key={status} className="overflow-hidden">
+                  <TaskStatusHeader status={status} count={groupTasks.length} />
+                  <CardContent className="p-0">
+                    <div className="divide-y divide-border/40">
+                  {groupTasks.map((task) => {
                     const isDone = task.status === 'done';
                     const linkedNote = task.noteId ? notes.find((n) => n.id === task.noteId) : null;
                     const hasNote = !!task.noteId;
@@ -1228,31 +1263,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     return (
                       <div
                         key={task.id}
-                        onClick={() => {
-                          if (hasNote && onOpenEditNoteModal) {
-                            if (linkedNote) {
-                              onOpenEditNoteModal(linkedNote, selectedAppId);
-                            }
-                          }
-                        }}
+                        onClick={() => setEditingTask(task)}
                         className={`flex items-center justify-between py-2.5 px-4 transition-colors group ${isDone ? 'opacity-50' : 'hover:bg-secondary/60'
-                          } ${hasNote ? 'cursor-pointer' : ''}`}
+                          } cursor-pointer`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleToggleTaskStatus(task);
-                            }}
-                            className={`h-[18px] w-[18px] shrink-0 rounded-[5px] border flex items-center justify-center transition-colors ${isDone
-                              ? 'bg-primary border-primary text-white'
-                              : 'border-border hover:border-primary'
-                              }`}
-                          >
-                            {isDone && <Check className="h-3 w-3" />}
-                          </button>
+                          <TaskStatusSelect value={task.status} onChange={status => void handleChangeTaskStatus(task, status)} />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <p
@@ -1262,13 +1278,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 {task.title}
                               </p>
                               {hasNote && (
-                                <span
+                                <button
+                                  type="button"
+                                  onClick={event => { event.stopPropagation(); if (linkedNote) onOpenEditNoteModal?.(linkedNote, selectedAppId); }}
                                   className="inline-flex items-center gap-1 text-[10px] text-muted-foreground bg-secondary px-1.5 py-0.5 rounded font-mono shrink-0 border border-border/50"
-                                  title={isRTL ? "مهمة مرتبطة بملاحظة (انقر لفتح الملاحظة)" : "Task linked to note (click to open)"}
+                                  title={isRTL ? 'فتح الملاحظة المرتبطة' : 'Open linked note'}
                                 >
                                   <FileText className="h-2.5 w-2.5" />
                                   <span>{linkedNote ? linkedNote.title : (isRTL ? 'ملاحظة' : 'Note')}</span>
-                                </span>
+                                </button>
                               )}
                               {task.appId && (() => {
                                 const linkedApp = apps.find((a) => a.id === task.appId);
@@ -1289,6 +1307,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 {task.description}
                               </p>
                             )}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                              {task.noteId && <span className="inline-flex items-center gap-1"><FileText className="h-3 w-3" />{isRTL ? 'مرتبطة بملاحظة' : 'Linked to note'}</span>}
+                              {task.lineNumber != null && <span className="inline-flex items-center gap-1"><Hash className="h-3 w-3" />{isRTL ? `السطر ${task.lineNumber}` : `Line ${task.lineNumber}`}</span>}
+                              <span className="inline-flex items-center gap-1"><Clock3 className="h-3 w-3" />{isRTL ? 'أُنشئت ' : 'Created '}{formatRelativeTime(task.createdAt, language)}</span>
+                            </div>
                           </div>
                         </div>
 
@@ -1363,7 +1386,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleDeleteTask(task.id)}
+                            onClick={() => setDeletingTask(task)}
                             className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                             title={isRTL ? 'حذف المهمة' : 'Delete task'}
                           >
@@ -1373,12 +1396,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       </div>
                     );
                   })}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      )}
+                    </div>
+                  </CardContent>
+                </Card>;
+              })}
+            </div>
+            )}
+            </>}
+          </div>
+        )}
 
       {/* ===================== ISSUES TAB ===================== */}
       {activeTab === 'issues' && (
@@ -1685,6 +1711,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
       <NewTaskModal isOpen={createForApp === 'tasks'} onClose={() => setCreateForApp(null)}
         defaultProjectId={projectId} defaultAppId={creationAppId ?? undefined} onSuccess={() => loadData(false)} />
+      <EditTaskModal task={editingTask} onClose={() => setEditingTask(null)} onSaved={refreshTasks} />
+      <DeleteConfirmDialog
+        isOpen={Boolean(deletingTask)}
+        onClose={() => setDeletingTask(null)}
+        onConfirm={() => { if (deletingTask) void handleDeleteTask(deletingTask.id); }}
+        title={isRTL ? 'حذف المهمة؟' : 'Delete task?'}
+        description={isRTL ? `سيتم حذف «${deletingTask?.title || ''}» نهائياً.` : `“${deletingTask?.title || ''}” will be permanently deleted.`}
+      />
       <NewIssueModal isOpen={createForApp === 'issues'} onClose={() => setCreateForApp(null)}
         defaultProjectId={projectId} defaultAppId={creationAppId ?? undefined} onSuccess={() => loadData(false)} />
       <NewServiceModal isOpen={createForApp === 'services'} onClose={() => setCreateForApp(null)}

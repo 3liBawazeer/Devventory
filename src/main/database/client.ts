@@ -145,6 +145,7 @@ function createTablesIfNotExist(sqlite: Database.Database) {
       priority TEXT NOT NULL DEFAULT 'medium',
       due_date TEXT,
       completed_at TEXT,
+      position INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
@@ -317,6 +318,19 @@ function createTablesIfNotExist(sqlite: Database.Database) {
     const tasksInfo = sqlite.pragma('table_info(tasks)') as any[];
     if (!tasksInfo.some((col: any) => col.name === 'line_number')) {
       sqlite.exec(`ALTER TABLE tasks ADD COLUMN line_number INTEGER;`);
+    }
+    if (!tasksInfo.some((col: any) => col.name === 'position')) {
+      sqlite.transaction(() => {
+        sqlite.exec(`ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0;`);
+        const rows = sqlite.prepare(`SELECT id, status FROM tasks ORDER BY status, created_at ASC, id ASC`).all() as Array<{ id: number; status: string }>;
+        const nextPosition = new Map<string, number>();
+        const update = sqlite.prepare(`UPDATE tasks SET position = ? WHERE id = ?`);
+        for (const row of rows) {
+          const position = nextPosition.get(row.status) || 0;
+          update.run(position, row.id);
+          nextPosition.set(row.status, position + 1);
+        }
+      })();
     }
 
     const notesInfo = sqlite.pragma('table_info(notes)') as any[];

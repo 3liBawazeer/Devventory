@@ -35,7 +35,7 @@ async function callOpenAiCompatible(
     try {
       const parsed = JSON.parse(rawError);
       message = parsed.error?.message || parsed.message || rawError;
-    } catch {}
+    } catch { }
     throw new Error(`API Error (${response.status}): ${message}`);
   }
   const json = await response.json() as any;
@@ -83,7 +83,7 @@ async function callAi(provider: string, apiKey: string, model: string, systemPro
     if (!response.ok) {
       const rawError = await response.text();
       let message = rawError;
-      try { message = JSON.parse(rawError).error?.message || rawError; } catch {}
+      try { message = JSON.parse(rawError).error?.message || rawError; } catch { }
       throw new Error(`Gemini Error (${response.status}): ${message}`);
     }
     const json = await response.json() as any;
@@ -101,7 +101,7 @@ async function callAi(provider: string, apiKey: string, model: string, systemPro
     if (!response.ok) {
       const rawError = await response.text();
       let message = rawError;
-      try { message = JSON.parse(rawError).error?.message || rawError; } catch {}
+      try { message = JSON.parse(rawError).error?.message || rawError; } catch { }
       throw new Error(`Anthropic Error (${response.status}): ${message}`);
     }
     const json = await response.json() as any;

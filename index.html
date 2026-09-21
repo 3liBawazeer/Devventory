@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" class="dark">
+<html lang="en" dir="ltr" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -15,7 +15,7 @@
       const light = (localStorage.getItem('devventory_theme') || localStorage.getItem('monjez_theme')) === 'light';
       document.documentElement.classList.toggle('dark', !light);
       document.documentElement.classList.toggle('light', light);
-      const language = localStorage.getItem('devventory_language') || localStorage.getItem('monjez_language') || 'ar';
+      const language = localStorage.getItem('devventory_language') || localStorage.getItem('monjez_language') || 'en';
       document.documentElement.lang = language;
       document.documentElement.dir = language === 'en' ? 'ltr' : 'rtl';
     } catch {}

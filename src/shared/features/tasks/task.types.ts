@@ -14,6 +14,7 @@ export interface Task {
   priority: TaskPriority;
   dueDate?: string | null;
   completedAt?: string | null;
+  position: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,4 +34,11 @@ export interface CreateTaskInput {
 
 export interface UpdateTaskInput extends Partial<CreateTaskInput> {
   id: number;
+}
+
+export interface MoveTaskInput {
+  taskId: number;
+  toStatus: TaskStatus;
+  beforeTaskId?: number | null;
+  afterTaskId?: number | null;
 }

@@ -22,6 +22,7 @@ export const tasks = sqliteTable('tasks', {
     .default('medium'),
   dueDate: text('due_date'),
   completedAt: text('completed_at'),
+  position: integer('position').notNull().default(0),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

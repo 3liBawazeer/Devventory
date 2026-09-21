@@ -16,3 +16,12 @@ export const createTaskSchema = z.object({
 export const updateTaskSchema = createTaskSchema.partial().extend({
   id: z.number().positive(),
 });
+
+export const moveTaskSchema = z.object({
+  taskId: z.number().int().positive(),
+  toStatus: z.enum(['todo', 'in_progress', 'done', 'cancelled']),
+  beforeTaskId: z.number().int().positive().nullable().optional(),
+  afterTaskId: z.number().int().positive().nullable().optional(),
+}).refine((input) => !(input.beforeTaskId && input.afterTaskId), {
+  message: 'حدد موضعاً واحداً فقط للمهمة',
+});

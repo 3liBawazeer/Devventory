@@ -1,7 +1,7 @@
 import { AiSettingsInput, ExtractionInput } from '@shared/features/ai/ai.types';
 import { contextBridge, ipcRenderer } from 'electron';
 import { CreateProjectInput, UpdateProjectInput } from '../shared/features/projects/project.types';
-import { CreateTaskInput, UpdateTaskInput } from '../shared/features/tasks/task.types';
+import { CreateTaskInput, MoveTaskInput, UpdateTaskInput } from '../shared/features/tasks/task.types';
 import { CreateNoteInput, UpdateNoteInput } from '../shared/features/notes/note.types';
 import { CreateIssueInput, UpdateIssueInput } from '../shared/features/issues/issue.types';
 import { CreateServiceInput, UpdateServiceInput } from '../shared/features/services/service.types';
@@ -21,6 +21,7 @@ const api = {
     getByNoteId: (noteId: number) => ipcRenderer.invoke('tasks:getByNoteId', noteId),
     create: (input: CreateTaskInput) => ipcRenderer.invoke('tasks:create', input),
     update: (input: UpdateTaskInput) => ipcRenderer.invoke('tasks:update', input),
+    move: (input: MoveTaskInput) => ipcRenderer.invoke('tasks:move', input),
     delete: (id: number) => ipcRenderer.invoke('tasks:delete', id),
   },
   notes: {
