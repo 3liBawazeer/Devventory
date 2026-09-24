@@ -1,8 +1,47 @@
-import { ipcMain, dialog, shell, BrowserWindow } from 'electron';
+import { ipcMain, dialog, shell, BrowserWindow, nativeTheme } from 'electron';
 import { exec } from 'child_process';
 import fs from 'fs';
 
 export function registerSystemIpc() {
+  ipcMain.handle('window:minimize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    win?.minimize();
+    return { success: true };
+  });
+
+  ipcMain.handle('window:maximize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    if (win) {
+      if (win.isMaximized()) {
+        win.unmaximize();
+      } else {
+        win.maximize();
+      }
+      return { success: true, isMaximized: win.isMaximized() };
+    }
+    return { success: false, isMaximized: false };
+  });
+
+  ipcMain.handle('window:close', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    win?.close();
+    return { success: true };
+  });
+
+  ipcMain.handle('window:isMaximized', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    return win?.isMaximized() ?? false;
+  });
+
+  ipcMain.handle('window:setTheme', (_event, theme: 'dark' | 'light') => {
+    try {
+      nativeTheme.themeSource = theme;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('system:openExternal', async (_event, url: string) => {
     if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('mailto:'))) {
       await shell.openExternal(url);

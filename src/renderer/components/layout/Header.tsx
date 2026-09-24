@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search, Plus, Moon, Sun, Settings, Languages } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Plus, Moon, Sun, Settings, Languages, Minus, Square, Copy, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import { cn, modKey } from '../../lib/utils';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
@@ -24,18 +24,46 @@ export const Header: React.FC<HeaderProps> = ({
   isSettingsActive,
 }) => {
   const { t, isRTL, toggleLanguage } = useLanguage();
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    (window.api as any)?.windowControls?.isMaximized?.().then((max: boolean) => {
+      if (typeof max === 'boolean') setIsMaximized(max);
+    });
+  }, []);
+
+  const handleMinimize = () => {
+    (window.api as any)?.windowControls?.minimize?.();
+  };
+
+  const handleMaximize = async () => {
+    const res = await (window.api as any)?.windowControls?.maximize?.();
+    if (res && typeof res.isMaximized === 'boolean') {
+      setIsMaximized(res.isMaximized);
+    } else {
+      const max = await (window.api as any)?.windowControls?.isMaximized?.();
+      setIsMaximized(!!max);
+    }
+  };
+
+  const handleClose = () => {
+    (window.api as any)?.windowControls?.close?.();
+  };
 
   return (
-    <header className="h-14 border-b border-border bg-card px-5 flex items-center justify-between gap-4 sticky top-0 z-40 shrink-0 select-none">
+    <header
+      className="h-14 border-b border-border bg-card px-5 flex items-center justify-between gap-4 sticky top-0 z-40 shrink-0 select-none app-drag"
+      onDoubleClick={handleMaximize}
+    >
       {/* Brand name */}
-      <div className="flex items-center shrink-0" dir="ltr">
+      <div className="flex items-center shrink-0 app-no-drag" dir="ltr">
         <span className="brand-wordmark font-bold text-base text-foreground">
           Dev<span>ventory</span>
         </span>
       </div>
 
       {/* Global Search Bar (⌘K) */}
-      <div className="flex-1 max-w-sm mx-4">
+      <div className="flex-1 max-w-sm mx-4 app-no-drag">
         <button
           type="button"
           onClick={onOpenCommandPalette}
@@ -51,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
       </div>
 
-      {/* End side Controls: Quick Add + Theme + Settings */}
+      {/* End side Controls: Quick Add + Theme + Settings + Window Controls */}
       <div className="flex items-center gap-1.5 shrink-0 app-no-drag">
         <Button
           onClick={onOpenNewTaskModal}
@@ -116,6 +144,41 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <Settings className="h-3.5 w-3.5" />
         </Button>
+
+        <div className="w-px h-4 bg-border/70 mx-1" />
+
+        {/* Custom Window Controls (Minimize, Maximize, Close) */}
+        <div className="flex items-center gap-0.5 app-no-drag">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleMinimize}
+            title={isRTL ? 'تصغير' : 'Minimize'}
+            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleMaximize}
+            title={isMaximized ? (isRTL ? 'استعادة' : 'Restore') : (isRTL ? 'تكبير' : 'Maximize')}
+            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
+          >
+            {isMaximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={handleClose}
+            title={isRTL ? 'إغلاق' : 'Close'}
+            className="h-8 w-8 rounded-lg text-muted-foreground hover:text-white hover:bg-red-600 transition-colors"
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       </div>
     </header>
   );

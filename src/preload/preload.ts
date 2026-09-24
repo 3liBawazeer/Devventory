@@ -68,6 +68,13 @@ const api = {
     openFolder: (folderPath: string) => ipcRenderer.invoke('system:openFolder', folderPath),
     openInApp: (data: { folderPath: string; appName: string }) =>
       ipcRenderer.invoke('system:openInApp', data),
+    setTheme: (theme: 'dark' | 'light') => ipcRenderer.invoke('window:setTheme', theme),
+  },
+  windowControls: {
+    minimize: () => ipcRenderer.invoke('window:minimize'),
+    maximize: () => ipcRenderer.invoke('window:maximize'),
+    close: () => ipcRenderer.invoke('window:close'),
+    isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
   },
   ai: {
     deleteProfile: (id: string) => ipcRenderer.invoke('ai:deleteProfile', id),

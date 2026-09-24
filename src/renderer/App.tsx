@@ -82,6 +82,8 @@ export const App: React.FC = () => {
       document.documentElement.classList.add('light');
       document.documentElement.classList.remove('dark');
     }
+    // Update native window titlebar overlay
+    (window.api?.system as any)?.setTheme?.(theme);
   }, [theme]);
 
   // Helper to open creation modal with active project context
@@ -200,7 +202,7 @@ export const App: React.FC = () => {
           isRTL ? 'dir-rtl' : 'dir-ltr'
         )}
       >
-        {/* Fixed Header */}
+        {/* Unified Header with Custom Window Controls */}
         <Header
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenNewTaskModal={() => openModalWithContext(setIsNewTaskModalOpen)}

@@ -68,6 +68,14 @@
   }
 }
 
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

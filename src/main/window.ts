@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, nativeImage } from 'electron';
+import { BrowserWindow, shell, nativeImage, Menu, nativeTheme } from 'electron';
 import path from 'path';
 import fs from 'fs';
 
@@ -15,6 +15,12 @@ export function createMainWindow(): BrowserWindow {
   const iconPath = possiblePaths.find((p) => fs.existsSync(p)) || possiblePaths[0];
   const icon = nativeImage.createFromPath(iconPath);
 
+  Menu.setApplicationMenu(null);
+  nativeTheme.themeSource = 'dark';
+
+  const isWindows = process.platform === 'win32';
+  const isMac = process.platform === 'darwin';
+
   const mainWindow = new BrowserWindow({
     width: 1500,
     height: 900,
@@ -24,6 +30,8 @@ export function createMainWindow(): BrowserWindow {
     icon,
     backgroundColor: '#0b1422',
     show: false,
+    frame: false,
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
       nodeIntegration: false,
@@ -32,6 +40,8 @@ export function createMainWindow(): BrowserWindow {
       webSecurity: true,
     },
   });
+
+  mainWindow.removeMenu();
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();

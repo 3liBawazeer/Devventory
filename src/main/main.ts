@@ -1,9 +1,13 @@
-import { app, BrowserWindow, nativeImage } from 'electron';
+import { app, BrowserWindow, nativeImage, Menu, nativeTheme } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { createMainWindow } from './window';
 import { initDatabase } from './database/client';
 import { registerAllIpcHandlers } from './ipc';
+
+// Disable default application menu (File, Edit, View, Window, Help)
+Menu.setApplicationMenu(null);
+nativeTheme.themeSource = 'dark';
 
 // Use Devventory profile path, migrating existing profile from 'منجز' if present.
 const appData = app.getPath('appData');
