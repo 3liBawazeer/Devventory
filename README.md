@@ -28,9 +28,18 @@ That information often ends up scattered:
 - Client requirements and meeting notes are saved separately.
 - Hosting dashboards, database links, and subscription costs are easy to lose.
 
-Returning to a project after a few months can mean reconstructing its context
-before you can start working again. Devventory was built to keep that context
-together in one local workspace.
+Another problem came from keeping tasks, notes, and bugs for several projects in
+one notebook. As the pages filled up, it became harder to remember which project
+a note belonged to, find an unfinished task, or distinguish one project's problems
+from another's. Switching projects meant searching through mixed pages again.
+
+Devventory gives each project its own organized tasks, issues, and notes, with
+further separation by app when needed. Open a project to find its work and context
+together, clearly separated from your other projects.
+
+Returning to a project after a few months should not mean reconstructing its
+history from scattered links and notebook pages. That is the problem Devventory
+was built to solve.
 
 ## What is Devventory?
 
@@ -125,7 +134,10 @@ Tasks can belong to a project, an app, or the general workspace, and can be link
 to the note that provides their context.
 
 Use the task board to move and reorder work between statuses, or filter tasks by
-project. The goal is to open the workspace and see what to work on next.
+project and app. Each project keeps its own task list alongside its notes and
+issues, so a client website's to-dos stay separate from a mobile app's backlog.
+You can focus on one project's work or browse across projects with each item's
+project and app clearly identified.
 
 ### Issues
 
@@ -234,9 +246,19 @@ records and the location of the local database.
 
 ## Screenshots
 
-<!-- Add screenshots here once they are committed to the repository.
-Suggested views: project overview, app details, notes with AI extraction,
-and services with renewal indicators. No screenshot assets are currently tracked. -->
+The screenshots below show the Arabic interface in dark mode and an English
+project workspace in light mode. Click an image to view it at full size.
+
+| Workspace and workflow | Detail |
+|---|---|
+| **Workspace overview**<br>![Dashboard with project summaries, pending work, renewals, and recent activity](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A0.%D9%A1%D9%A2%C2%A0%D8%B5.png) | **Projects**<br>![Project list with status, priority, and folder links](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A0.%D9%A2%D9%A8%C2%A0%D8%B5.png) |
+| **Project workspace in light mode**<br>![English project workspace with apps, tasks, services, issues, notes, and activity](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A8.%D9%A4%D9%A2%C2%A0%D8%B5.png) | **Tasks by project**<br>![Task list filtered by project, with app and source-note context](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A1.%D9%A4%D9%A1%C2%A0%D8%B5.png) |
+| **Task board**<br>![Tasks organized into status columns](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A2.%D9%A0%D9%A8%C2%A0%D8%B5.png) | **Work in progress**<br>![Task board with a task in the in-progress column](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A2.%D9%A3%D9%A0%C2%A0%D8%B5.png) |
+| **Rich text notes**<br>![Note editor with formatted text, code blocks, and a linked-task panel](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A3.%D9%A1%D9%A9%C2%A0%D8%B5.png) | **Images in notes**<br>![Note editor with an embedded image and image sizing controls](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A4.%D9%A3%D9%A5%C2%A0%D8%B5.png) |
+| **Create work from selected text**<br>![Selected note text with actions to create a related task or issue](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A4.%D9%A5%D9%A3%C2%A0%D8%B5.png) | **Tasks linked to notes**<br>![A note with a linked task and highlighted source text](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A5.%D9%A0%D9%A4%C2%A0%D8%B5.png) |
+| **AI extraction setup**<br>![Task extraction dialog with a saved AI profile and optional instructions](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A3.%D9%A2%D9%A5%C2%A0%D8%B5.png) | **Review AI suggestions**<br>![Extracted tasks with editable priorities and confirmation before saving](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A3.%D9%A4%D9%A7%C2%A0%D8%B5.png) |
+| **Saved AI profiles**<br>![Settings showing multiple saved provider and model profiles](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A5.%D9%A2%D9%A4%C2%A0%D8%B5.png) | **Add an AI profile**<br>![AI profile form for provider, model, API key, and connection testing](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A5.%D9%A3%D9%A2%C2%A0%D8%B5.png) |
+| **Service details**<br>![New service form with billing cycle, cost, and next renewal date](devventory%20images%20/%E2%80%8F%D9%84%D9%82%D8%B7%D8%A9%20%D8%A7%D9%84%D8%B4%D8%A7%D8%B4%D8%A9%20%D9%A2%D9%A0%D9%A2%D9%A6-%D9%A1%D9%A0-%D9%A0%D9%A1%20%D9%81%D9%8A%20%D9%A1%D9%A1.%D9%A4%D9%A2.%D9%A3%D9%A9%C2%A0%D8%B5.png) | Record each service’s plan, cost, and next renewal date alongside its project context. |
 
 ## Architecture
 
