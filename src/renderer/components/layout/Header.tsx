@@ -1,8 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Moon, Sun, Settings, Languages, Minus, Square, Copy, X } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Moon,
+  Sun,
+  Settings,
+  Languages,
+  Minus,
+  Square,
+  Copy,
+  X,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react';
 import { Button } from '../ui/button';
-import { cn, modKey } from '../../lib/utils';
+import { cn, modKey, isMac } from '../../lib/utils';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
+import { systemGateway } from '../../core/system.gateway';
 
 interface HeaderProps {
   onOpenCommandPalette: () => void;
@@ -25,35 +39,61 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { t, isRTL, toggleLanguage } = useLanguage();
   const [isMaximized, setIsMaximized] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
 
   useEffect(() => {
-    (window.api as any)?.windowControls?.isMaximized?.().then((max: boolean) => {
-      if (typeof max === 'boolean') setIsMaximized(max);
+    if (isMac) {
+      systemGateway.isWindowFullScreen?.().then((fs: boolean) => {
+        if (typeof fs === 'boolean') setIsFullScreen(fs);
+      });
+    } else {
+      systemGateway.isWindowMaximized?.().then((max: boolean) => {
+        if (typeof max === 'boolean') setIsMaximized(max);
+      });
+    }
+
+    const unsubscribe = systemGateway.onWindowStateChanged?.((state: { isFullScreen: boolean; isMaximized: boolean }) => {
+      if (typeof state.isFullScreen === 'boolean') setIsFullScreen(state.isFullScreen);
+      if (typeof state.isMaximized === 'boolean') setIsMaximized(state.isMaximized);
     });
+
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
   }, []);
 
   const handleMinimize = () => {
-    (window.api as any)?.windowControls?.minimize?.();
+    systemGateway.minimizeWindow();
   };
 
-  const handleMaximize = async () => {
-    const res = await (window.api as any)?.windowControls?.maximize?.();
-    if (res && typeof res.isMaximized === 'boolean') {
-      setIsMaximized(res.isMaximized);
+  const handleToggleWindowSize = async () => {
+    if (isMac) {
+      const res = await systemGateway.toggleFullScreen();
+      if (res && typeof res.isFullScreen === 'boolean') {
+        setIsFullScreen(res.isFullScreen);
+      } else {
+        const fs = await systemGateway.isWindowFullScreen();
+        setIsFullScreen(!!fs);
+      }
     } else {
-      const max = await (window.api as any)?.windowControls?.isMaximized?.();
-      setIsMaximized(!!max);
+      const res = await systemGateway.maximizeWindow();
+      if (res && typeof res.isMaximized === 'boolean') {
+        setIsMaximized(res.isMaximized);
+      } else {
+        const max = await systemGateway.isWindowMaximized();
+        setIsMaximized(!!max);
+      }
     }
   };
 
   const handleClose = () => {
-    (window.api as any)?.windowControls?.close?.();
+    systemGateway.closeWindow();
   };
 
   return (
     <header
       className="h-14 border-b border-border bg-card px-5 flex items-center justify-between gap-4 sticky top-0 z-40 shrink-0 select-none app-drag"
-      onDoubleClick={handleMaximize}
+      onDoubleClick={handleToggleWindowSize}
     >
       {/* Brand name */}
       <div className="flex items-center shrink-0 app-no-drag" dir="ltr">
@@ -162,11 +202,37 @@ export const Header: React.FC<HeaderProps> = ({
           <Button
             variant="ghost"
             size="icon"
-            onClick={handleMaximize}
-            title={isMaximized ? (isRTL ? 'استعادة' : 'Restore') : (isRTL ? 'تكبير' : 'Maximize')}
+            onClick={handleToggleWindowSize}
+            title={
+              isMac
+                ? isFullScreen
+                  ? isRTL
+                    ? 'إنهاء ملء الشاشة'
+                    : 'Exit Full Screen'
+                  : isRTL
+                    ? 'ملء الشاشة'
+                    : 'Full Screen'
+                : isMaximized
+                  ? isRTL
+                    ? 'استعادة'
+                    : 'Restore'
+                  : isRTL
+                    ? 'تكبير'
+                    : 'Maximize'
+            }
             className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
           >
-            {isMaximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
+            {isMac ? (
+              isFullScreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )
+            ) : isMaximized ? (
+              <Copy className="h-3 w-3" />
+            ) : (
+              <Square className="h-3 w-3" />
+            )}
           </Button>
 
           <Button

@@ -1,5 +1,6 @@
-import { BrowserWindow, shell, nativeImage, Menu, nativeTheme } from 'electron';
+import { BrowserWindow, shell, nativeImage, nativeTheme } from 'electron';
 import path from 'path';
+import { installEditContextMenu } from './edit-menu';
 import fs from 'fs';
 
 export function createMainWindow(): BrowserWindow {
@@ -15,7 +16,6 @@ export function createMainWindow(): BrowserWindow {
   const iconPath = possiblePaths.find((p) => fs.existsSync(p)) || possiblePaths[0];
   const icon = nativeImage.createFromPath(iconPath);
 
-  Menu.setApplicationMenu(null);
   nativeTheme.themeSource = 'dark';
 
   const isWindows = process.platform === 'win32';
@@ -32,6 +32,7 @@ export function createMainWindow(): BrowserWindow {
     show: false,
     frame: false,
     autoHideMenuBar: true,
+    fullscreenable: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
       nodeIntegration: false,
@@ -41,10 +42,27 @@ export function createMainWindow(): BrowserWindow {
     },
   });
 
-  mainWindow.removeMenu();
+  if (!isMac) mainWindow.removeMenu();
+
+  installEditContextMenu(mainWindow);
+
+  const emitWindowState = () => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window:state-changed', {
+        isFullScreen: mainWindow.isFullScreen(),
+        isMaximized: mainWindow.isMaximized(),
+      });
+    }
+  };
+
+  mainWindow.on('enter-full-screen', emitWindowState);
+  mainWindow.on('leave-full-screen', emitWindowState);
+  mainWindow.on('maximize', emitWindowState);
+  mainWindow.on('unmaximize', emitWindowState);
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    emitWindowState();
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

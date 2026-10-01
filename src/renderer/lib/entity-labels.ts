@@ -30,6 +30,7 @@ export const noteTypeLabel = (value: NoteType, ar: boolean) => ({
   general: ['عامة', 'General'], idea: ['فكرة', 'Idea'], documentation: ['توثيق', 'Documentation'], decision: ['قرار', 'Decision'], debug: ['تصحيح', 'Debug'], meeting: ['اجتماع', 'Meeting'], deployment: ['نشر', 'Deployment'],
 }[value][ar ? 0 : 1]);
 export const billingCycleLabel = (value: BillingCycle, ar: boolean) => ({
+  daily: ['يومي', 'Daily'], other: ['أخرى', 'Other'],
   monthly: ['شهري', 'Monthly'], yearly: ['سنوي', 'Yearly'], one_time: ['مرة واحدة', 'One time'], free: ['مجاني', 'Free'],
 }[value][ar ? 0 : 1]);
 export const serviceStatusLabel = (value: ServiceStatus, ar: boolean) => ({

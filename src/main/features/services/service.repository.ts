@@ -1,3 +1,4 @@
+import { needsRenewal, renewalDaysRemaining, RENEWAL_WARNING_DAYS } from '@shared/features/services/service-renewal';
 import { getDb } from '@main/database/client';
 import { servicesList, projects, projectApps, serviceApps } from '@main/database/schema';
 import { CreateServiceInput, UpdateServiceInput } from '@shared/features/services/service.types';
@@ -231,23 +232,19 @@ export class ServiceRepository {
     return deleted;
   }
 
-  static async getUpcomingRenewals(withinDays = 14) {
+  static async getUpcomingRenewals(withinDays = RENEWAL_WARNING_DAYS) {
     const db = getDb();
-    const services = await db.select().from(servicesList).where(eq(servicesList.status, 'active'));
+    const services = await db.select().from(servicesList);
     const allProjects = await db.select().from(projects);
     const projectMap = new Map(allProjects.map((p) => [p.id, p.name]));
 
     const today = new Date();
-    const targetDate = new Date();
-    targetDate.setDate(today.getDate() + withinDays);
 
     const upcoming = [];
     for (const service of services) {
       if (!service.renewalDate) continue;
-      const renewal = new Date(service.renewalDate);
-      if (renewal >= today && renewal <= targetDate) {
-        const diffTime = renewal.getTime() - today.getTime();
-        const daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      if (needsRenewal(service, today, withinDays)) {
+        const daysRemaining = renewalDaysRemaining(service.renewalDate, today)!;
 
         upcoming.push({
           serviceId: service.id,
@@ -277,7 +274,10 @@ export class ServiceRepository {
     let yearly = 0;
 
     for (const s of activeServices) {
-      if (s.billingCycle === 'monthly') {
+      if (s.billingCycle === 'daily') {
+        yearly += s.cost * 365;
+        monthly += s.cost * 365 / 12;
+      } else if (s.billingCycle === 'monthly') {
         monthly += s.cost;
         yearly += s.cost * 12;
       } else if (s.billingCycle === 'yearly') {

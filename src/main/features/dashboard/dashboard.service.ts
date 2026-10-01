@@ -15,7 +15,7 @@ export class DashboardService {
     const { pending, overdue, todayTasks } = await TaskRepository.getPendingAndOverdue();
     const { open, highPriority } = await IssueRepository.getOpenAndHighPriority();
 
-    const upcomingRenewals = await ServiceRepository.getUpcomingRenewals(14);
+    const upcomingRenewals = await ServiceRepository.getUpcomingRenewals();
     const expenses = await ServiceRepository.calculateExpenses();
     const recentActivities = await ActivityRepository.getRecent(15);
 
@@ -32,7 +32,8 @@ export class DashboardService {
       let pMonthlyCost = 0;
       for (const s of pServices) {
         if (s.status === 'active') {
-          if (s.billingCycle === 'monthly') pMonthlyCost += s.cost;
+          if (s.billingCycle === 'daily') pMonthlyCost += s.cost * 365 / 12;
+          else if (s.billingCycle === 'monthly') pMonthlyCost += s.cost;
           else if (s.billingCycle === 'yearly') pMonthlyCost += s.cost / 12;
         }
       }

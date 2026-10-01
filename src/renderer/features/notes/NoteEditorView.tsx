@@ -23,6 +23,9 @@ import {
   Trash2,
   Check,
   ListTodo,
+  Copy,
+  PilcrowLeft,
+  PilcrowRight,
   Bold,
   Italic,
   Heading1,
@@ -48,11 +51,6 @@ import {
   Eye,
   PenLine,
   Table2,
-  TableProperties,
-  Rows3,
-  Columns3,
-  Merge,
-  Split,
   CornerDownLeft,
   X,
   Eraser,
@@ -66,11 +64,15 @@ import { Project } from '@shared/features/projects/project.types';
 import { ImageLightbox } from '../../components/common/ImageLightbox';
 import { AiExtractItemsModal } from '@/features/notes/components/AiExtractItemsModal';
 import { AiSettingsModal } from '@/features/settings/components/AiSettingsModal';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { NoteDirection } from './note-direction';
+import { NoteTableToolbar } from './components/NoteTableToolbar';
 import { marked } from 'marked';
 
 // TipTap imports
-import { useEditor, EditorContent } from '@tiptap/react';
-import { BubbleMenu } from '@tiptap/react/menus';
+import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
+import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
+import { AllSelection, TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -81,7 +83,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import Highlight from '@tiptap/extension-highlight';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { Table } from '@tiptap/extension-table';
+import { Table, TableView } from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
@@ -89,11 +91,18 @@ import { common, createLowlight } from 'lowlight';
 
 const lowlight = createLowlight(common);
 
-// Configure marked for RTL and code highlighting
-marked.setOptions({
-  breaks: true,
-  gfm: true,
-});
+// The resize plugin constructs its view without passing configured HTMLAttributes.
+class NoteTableView extends TableView {
+  constructor(...args: ConstructorParameters<typeof TableView>) {
+    super(...args);
+    this.table.classList.add('tiptap-table');
+    this.table.dir = 'ltr';
+  }
+}
+
+// Keep plugin options stable: changing them dispatches a transaction in Tiptap v3.
+const shouldShowSelectionMenu: BubbleMenuProps['shouldShow'] = ({ editor, state }) =>
+  editor.isFocused && state.selection instanceof TextSelection && !state.selection.empty;
 
 // Custom callback to trigger lightbox from within nodeview
 let globalOpenLightbox: ((url: string, title?: string) => void) | null = null;
@@ -105,7 +114,10 @@ const ResizableImage = Image.extend({
       ...this.parent?.(),
       width: {
         default: '100%',
-        parseHTML: (element) => element.getAttribute('width') || element.style.width || '100%',
+        parseHTML: (element) => {
+          const width = element.getAttribute('width') || element.style.width || '100%';
+          return /^\d+(\.\d+)?$/.test(width) ? `${width}px` : width;
+        },
         renderHTML: (attributes) => {
           if (!attributes.width) return {};
           return {
@@ -304,7 +316,10 @@ const ResizableImage = Image.extend({
         dom: container,
         update: (updatedNode) => {
           if (updatedNode.type.name !== 'image') return false;
-          img.src = updatedNode.attrs.src;
+          node = updatedNode;
+          img.src = node.attrs.src;
+          img.alt = node.attrs.alt || '';
+          img.title = node.attrs.title || '';
           if (updatedNode.attrs.width) frame.style.width = updatedNode.attrs.width;
           if (updatedNode.attrs.alignment) container.setAttribute('data-align', updatedNode.attrs.alignment);
           return true;
@@ -313,6 +328,34 @@ const ResizableImage = Image.extend({
     };
   },
 });
+
+// Toolbar button helper
+const ToolbarBtn: React.FC<{
+  onClick: () => void;
+  isActive?: boolean;
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+  disabled?: boolean;
+}> = ({ onClick, isActive, title: btnTitle, children, className, disabled }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    onMouseDown={(event) => event.preventDefault()}
+    disabled={disabled}
+    className={`disabled:opacity-35 disabled:cursor-not-allowed h-8 w-8 shrink-0 flex items-center justify-center rounded-md transition-colors ${
+      isActive
+        ? 'bg-primary/20 text-primary font-bold shadow-xs'
+        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+    } ${className || ''}`}
+    title={btnTitle}
+    aria-label={btnTitle}
+    aria-pressed={isActive}
+  >
+    {children}
+  </button>
+);
+
 
 interface NoteEditorViewProps {
   noteToEdit?: Note | null;
@@ -346,6 +389,14 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const [isPinned, setIsPinned] = useState(noteToEdit?.isPinned || false);
   const [images, setImages] = useState<string[]>(noteToEdit?.images || []);
   const [isSaving, setIsSaving] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkError, setLinkError] = useState('');
+  const [tableOpen, setTableOpen] = useState(false);
+  const [tableRows, setTableRows] = useState(3);
+  const [tableCols, setTableCols] = useState(3);
+  const [tableHeader, setTableHeader] = useState(true);
+  const [copyFeedback, setCopyFeedback] = useState('');
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   useEffect(() => { onScopeChange?.({ projectId, appId, noteId: currentNote?.id }); }, [projectId, appId, currentNote?.id, onScopeChange]);
 
@@ -359,7 +410,6 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   // AI modal state
   const [isAiExtractOpen, setIsAiExtractOpen] = useState(false);
   const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
-  const [aiHasKey, setAiHasKey] = useState(false);
 
   // Lightbox modal state
   const [activeLightboxImg, setActiveLightboxImg] = useState<{ url: string; title: string } | null>(null);
@@ -394,8 +444,11 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     extensions: [
       StarterKit.configure({
         codeBlock: false,
+        link: false,
+        underline: false,
         heading: { levels: [1, 2, 3] },
       }),
+      NoteDirection,
       ResizableImage.configure({
         inline: false,
         allowBase64: true,
@@ -415,7 +468,10 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       CodeBlockLowlight.configure({ lowlight }),
       Table.configure({
         resizable: true,
-        HTMLAttributes: { class: 'tiptap-table' },
+        View: NoteTableView,
+        renderWrapper: true,
+        cellMinWidth: 80,
+        HTMLAttributes: { class: 'tiptap-table', dir: 'ltr' },
       }),
       TableRow,
       TableCell,
@@ -430,8 +486,13 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       attributes: {
         class: 'tiptap-editor-content',
         dir,
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': isRTL ? 'محتوى الملاحظة' : 'Note content',
       },
       handlePaste: (view, event) => {
+        // Rich HTML (including copied tables/images) belongs to the normal paste parser.
+        if (event.clipboardData?.getData('text/html')) return false;
         const items = event.clipboardData?.items;
         if (!items) return false;
 
@@ -459,6 +520,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     },
     content: '',
   });
+
+  // Tiptap v3 does not re-render React on selection/transactions by default.
+  useEditorState({ editor, selector: ({ transactionNumber }) => transactionNumber });
 
   // Fetch projects list
   useEffect(() => {
@@ -508,20 +572,19 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       setNewTaskTitle('');
       setNewIssueTitle('');
       setSidebarError(null);
-      setTimeout(() => {
-        isInitialLoadRef.current = false;
-      }, 100);
+      isInitialLoadRef.current = false;
     }
   }, [noteToEdit, defaultProjectId, defaultAppId, editor]);
 
   // Convert legacy plain text + image tags to HTML for TipTap
   const convertPlainTextToHtml = (text: string, imgs: string[]): string => {
-    let html = text;
+    const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    let html = escapeHtml(text);
     html = html.replace(/\[image:(\d+)(?::([^\]]+))?\]/g, (_match, indexStr) => {
       const idx = parseInt(indexStr, 10) - 1;
       const imgUrl = imgs[idx] || '';
       if (imgUrl) {
-        return `<img src="${imgUrl}" alt="صورة مرفقة" />`;
+        return `<img src="${escapeHtml(imgUrl)}" alt="صورة مرفقة" />`;
       }
       return '';
     });
@@ -566,18 +629,68 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     }
   };
 
-  // Add link
-  const handleAddLink = useCallback(() => {
+  // Electron does not support window.prompt; retain the selection while editing links.
+  const handleAddLink = () => {
     if (!editor) return;
-    const previousUrl = editor.getAttributes('link').href;
-    const url = window.prompt('أدخل الرابط:', previousUrl || 'https://');
-    if (url === null) return;
-    if (url === '') {
+    setLinkUrl(editor.getAttributes('link').href || '');
+    setLinkError('');
+    setLinkOpen(true);
+  };
+
+  const handleApplyLink = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editor) return;
+    const value = linkUrl.trim();
+    if (!value) {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
+      setLinkOpen(false);
       return;
     }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
-  }, [editor]);
+    const href = /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`;
+    try {
+      const parsed = new URL(href);
+      if (!['http:', 'https:', 'mailto:'].includes(parsed.protocol)) throw new Error();
+      const chain = editor.chain().focus().extendMarkRange('link');
+      if (editor.state.selection.empty && !editor.isActive('link')) {
+        chain.insertContent({ type: 'text', text: value, marks: [{ type: 'link', attrs: { href } }] }).run();
+      } else {
+        chain.setLink({ href }).run();
+      }
+      setLinkOpen(false);
+    } catch {
+      setLinkError(isRTL ? 'أدخل رابط موقع أو بريد صالحًا.' : 'Enter a valid web or email link.');
+    }
+  };
+
+  const handleCopyNote = async () => {
+    if (!editor) return;
+    try {
+      const html = editor.getHTML();
+      const text = editor.getText({ blockSeparator: '\n' });
+      const result = await systemGateway.writeClipboard({ text, html });
+      if (!result.success) throw new Error(result.error);
+      setCopyFeedback(isRTL ? 'تم النسخ' : 'Copied');
+    } catch {
+      setCopyFeedback(isRTL ? 'تعذر النسخ؛ حدّد النص واستخدم قائمة النسخ.' : 'Copy failed; select text and use the copy menu.');
+    }
+    setTimeout(() => setCopyFeedback(''), 2500);
+  };
+
+  const setWritingDirection = (direction: 'rtl' | 'ltr') => {
+    editor?.chain().focus()
+      .updateAttributes('paragraph', { dir: direction })
+      .updateAttributes('heading', { dir: direction })
+      .setTextAlign(direction === 'rtl' ? 'right' : 'left').run();
+  };
+
+  const formatSelectedMarkdown = () => {
+    if (!editor || editor.state.selection.empty) return;
+    const { from, to } = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, '\n');
+    const html = marked.parse(text, { async: false, breaks: true, gfm: true });
+    // Parse through the editor schema and keep this explicit conversion undoable.
+    editor.chain().focus().insertContentAt({ from, to }, html).run();
+  };
 
   // Action from BubbleMenu: link selected text to a task
   const handleCreateTaskFromSelection = (kind: 'tasks' | 'issues' = 'tasks') => {
@@ -843,6 +956,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     } catch (error: any) { setSidebarError(error.message); }
   };
 
+  const latestDraftRef = useRef({ appId, title, noteType, isPinned, images });
+  latestDraftRef.current = { appId, title, noteType, isPinned, images };
+
   // Save Note (Create or Update)
   const handleSaveNote = useCallback(async () => {
     if (!title.trim()) {
@@ -854,6 +970,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     if (isSaving || isAddingTask || isAddingIssue) return;
     setIsSaving(true);
     try {
+      const savedDraft = JSON.stringify(latestDraftRef.current);
       const common = { appId, title: title.trim(), content: editor.getText(), contentHtml: editor.getHTML(), noteType, isPinned, images };
       const response = currentNote
         ? await notesRepository.update({ id: currentNote.id, ...common })
@@ -875,8 +992,11 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         }
       }
       await Promise.all([loadNoteTasks(savedNote.id), loadNoteIssues(savedNote.id)]);
-      setHasUnsavedChanges(false);
-      setSaveFeedback(`تم حفظ الملاحظة بنجاح (${modKey}S)`);
+      const changedDuringSave = editor.getHTML() !== common.contentHtml || JSON.stringify(latestDraftRef.current) !== savedDraft;
+      setHasUnsavedChanges(changedDuringSave);
+      setSaveFeedback(changedDuringSave
+        ? (isRTL ? 'تم الحفظ؛ توجد تعديلات أحدث غير محفوظة' : 'Saved; newer changes are not saved yet')
+        : (isRTL ? `تم حفظ الملاحظة بنجاح (${modKey}S)` : `Note saved (${modKey}S)`));
       setTimeout(() => setSaveFeedback(null), 2500);
       onSuccess();
       return true;
@@ -887,7 +1007,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
     } finally {
       setIsSaving(false);
     }
-  }, [title, editor, currentNote, projectId, appId, noteType, isPinned, images, tasks, noteIssues, onSuccess, isSaving, isAddingTask, isAddingIssue]);
+  }, [title, editor, currentNote, projectId, appId, noteType, isPinned, images, tasks, noteIssues, onSuccess, isSaving, isAddingTask, isAddingIssue, isRTL]);
 
   const handleOpenAiTasks = async () => {
     if (isSaving || isAddingTask || isAddingIssue) return;
@@ -933,7 +1053,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       }
 
       // Formatting shortcuts for Editor
-      if (!editor) return;
+      if (!editor || viewMode !== 'edit' || !editor.view.dom.contains(e.target as Node)) return;
 
       // Bold: Cmd/Ctrl + B
       if (isB) {
@@ -978,35 +1098,11 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [handleSaveNote, isSaving, hasUnsavedChanges, currentNote, title, editor]);
+  }, [handleSaveNote, isSaving, hasUnsavedChanges, currentNote, title, editor, viewMode]);
 
   const completedTasksCount = tasks.filter((t) => t.status === 'done').length;
   const wordCount = editor?.getText().split(/\s+/).filter(Boolean).length || 0;
   const charCount = editor?.getText().length || 0;
-
-  // Toolbar button helper
-  const ToolbarBtn: React.FC<{
-    onClick: () => void;
-    isActive?: boolean;
-    title: string;
-    children: React.ReactNode;
-    className?: string;
-  }> = ({ onClick, isActive, title: btnTitle, children, className }) => (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`h-8 w-8 shrink-0 flex items-center justify-center rounded-md transition-colors ${
-        isActive
-          ? 'bg-primary/20 text-primary font-bold shadow-xs'
-          : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
-      } ${className || ''}`}
-      title={btnTitle}
-      aria-label={btnTitle}
-      aria-pressed={isActive}
-    >
-      {children}
-    </button>
-  );
 
   if (!editor) return null;
 
@@ -1074,6 +1170,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-6 py-2 shrink-0">
             <span className="text-xs font-semibold text-muted-foreground">{isRTL ? 'المحتوى' : 'Content'}</span>
             <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" className="h-8 text-[11px]" onClick={handleCopyNote}><Copy className="h-3.5 w-3.5" />{isRTL ? 'نسخ الملاحظة' : 'Copy note'}</Button>
+            <span role="status" className="text-xs text-muted-foreground">{copyFeedback}</span>
             <div role="group" aria-label={isRTL ? 'طريقة عرض الملاحظة' : 'Note view'} className="filter-tabs">
               <button type="button" onClick={() => setViewMode('edit')} aria-pressed={viewMode === 'edit'} className={`filter-tab flex items-center gap-1.5 ${viewMode === 'edit' ? 'filter-tab-active' : ''}`}><PenLine className="h-3.5 w-3.5" />{isRTL ? 'كتابة' : 'Write'}</button>
               <button type="button" onClick={() => setViewMode('preview')} aria-pressed={viewMode === 'preview'} className={`filter-tab flex items-center gap-1.5 ${viewMode === 'preview' ? 'filter-tab-active' : ''}`}><Eye className="h-3.5 w-3.5" />{isRTL ? 'معاينة' : 'Preview'}</button>
@@ -1089,13 +1187,13 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             <>
               {/* Rich Text Formatting Toolbar */}
               <div className="px-3 md:px-5 py-1.5 border-y border-border bg-muted/20 shrink-0 select-none overflow-x-auto">
-                <div className="flex w-max min-w-full items-center gap-1">
+                <div className="flex w-full flex-wrap items-center gap-1">
                   <div role="group" aria-label={isRTL ? 'التراجع والإعادة' : 'Undo and redo'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
                     {/* Undo / Redo */}
-                    <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} title="تراجع (Undo)">
+                    <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="تراجع (Undo)">
                       <Undo2 className="h-3.5 w-3.5" />
                     </ToolbarBtn>
-                    <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} title="إعادة (Redo)">
+                    <ToolbarBtn onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="إعادة (Redo)">
                       <Redo2 className="h-3.5 w-3.5" />
                     </ToolbarBtn>
                   </div>
@@ -1186,6 +1284,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                     </ToolbarBtn>
                   </div>
                   <div role="group" aria-label={isRTL ? 'الكود والاقتباس' : 'Code and quote'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                    <ToolbarBtn onClick={formatSelectedMarkdown} disabled={editor.state.selection.empty || !(editor.state.selection instanceof TextSelection || editor.state.selection instanceof AllSelection)} title={isRTL ? 'تنسيق النص المحدد كـ Markdown' : 'Format selection as Markdown'}><span className="font-mono text-[10px] font-bold">MD</span></ToolbarBtn>
                     {/* Code & Quote */}
                     <ToolbarBtn
                       onClick={() => editor.chain().focus().toggleCode().run()}
@@ -1226,49 +1325,19 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                       <LinkIcon className="h-3.5 w-3.5" />
                     </ToolbarBtn>
                   </div>
-                  <div role="group" aria-label={isRTL ? 'الجداول' : 'Tables'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
+                  <div role="group" aria-label={isRTL ? 'الجداول' : 'Tables'} className="flex flex-wrap items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
                     {/* Table */}
                     <ToolbarBtn
-                      onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-                      title="إدراج جدول (3×3)"
+                      onClick={() => setTableOpen(true)}
+                      disabled={editor.isActive('table')}
+                      title={isRTL ? 'إدراج جدول' : 'Insert table'}
                     >
                       <Table2 className="h-3.5 w-3.5" />
                     </ToolbarBtn>
-                    {editor.isActive('table') && (
-                      <>
-                        <ToolbarBtn
-                          onClick={() => editor.chain().focus().addRowAfter().run()}
-                          title="إضافة صف"
-                        >
-                          <Rows3 className="h-3.5 w-3.5" />
-                        </ToolbarBtn>
-                        <ToolbarBtn
-                          onClick={() => editor.chain().focus().addColumnAfter().run()}
-                          title="إضافة عمود"
-                        >
-                          <Columns3 className="h-3.5 w-3.5" />
-                        </ToolbarBtn>
-                        <ToolbarBtn
-                          onClick={() => editor.chain().focus().mergeCells().run()}
-                          title="دمج الخلايا"
-                        >
-                          <Merge className="h-3.5 w-3.5" />
-                        </ToolbarBtn>
-                        <ToolbarBtn
-                          onClick={() => editor.chain().focus().splitCell().run()}
-                          title="تقسيم الخلية"
-                        >
-                          <Split className="h-3.5 w-3.5" />
-                        </ToolbarBtn>
-                        <ToolbarBtn
-                          onClick={() => editor.chain().focus().deleteTable().run()}
-                          title="حذف الجدول"
-                          className="text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </ToolbarBtn>
-                      </>
-                    )}
+                  </div>
+                  <div role="group" aria-label={isRTL ? 'اتجاه الكتابة' : 'Writing direction'} className="flex items-center gap-0.5 border-e border-border pe-1.5">
+                    <ToolbarBtn className="!w-auto px-2 gap-1" onClick={() => setWritingDirection('rtl')} isActive={editor.isActive({ dir: 'rtl' })} title={isRTL ? 'الكتابة من اليمين إلى اليسار' : 'Write right to left'}><PilcrowRight className="h-3.5 w-3.5" /><span className="text-[10px]">RTL</span></ToolbarBtn>
+                    <ToolbarBtn className="!w-auto px-2 gap-1" onClick={() => setWritingDirection('ltr')} isActive={editor.isActive({ dir: 'ltr' })} title={isRTL ? 'الكتابة من اليسار إلى اليمين' : 'Write left to right'}><PilcrowLeft className="h-3.5 w-3.5" /><span className="text-[10px]">LTR</span></ToolbarBtn>
                   </div>
                   <div role="group" aria-label={isRTL ? 'المحاذاة' : 'Alignment'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
                     {/* Text Alignment */}
@@ -1296,6 +1365,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                   </div>
                 </div>
 
+                {editor.isActive('table') && <NoteTableToolbar editor={editor} isRTL={isRTL} />}
+
               </div>
 
               {/* TipTap Editor Scrollable Canvas */}
@@ -1304,11 +1375,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                   <BubbleMenu
                     editor={editor}
                     updateDelay={100}
-                    shouldShow={(props: any) => {
-                      return props.from !== props.to && !props.editor?.state?.selection?.empty && viewMode === 'edit';
-                    }}
+                    shouldShow={shouldShowSelectionMenu}
                   >
-                    <div className="flex items-center gap-1.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-xl rounded-lg p-1.5 text-xs animate-in fade-in-0 zoom-in-95 duration-150">
+                    <div onMouseDown={(event) => event.preventDefault()} className="flex items-center gap-1.5 bg-card/95 backdrop-blur-md border border-border/80 shadow-xl rounded-lg p-1.5 text-xs animate-in fade-in-0 zoom-in-95 duration-150">
                       <button
                         type="button"
                         onClick={() => handleCreateTaskFromSelection('tasks')}
@@ -1348,19 +1417,19 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
               <div className="px-4 md:px-6 py-5 max-w-4xl mx-auto select-text">
                 <div
                   className="note-preview-content"
-                  dangerouslySetInnerHTML={{
-                    __html: (() => {
-                      const plainText = editor.getText();
-                      // Check if content has Markdown syntax (tables, code blocks, headings, etc.)
-                      const hasMarkdownSyntax = /^#{1,6}\s|^```|^\|.*\|.*\||^>\s|^- |^\d+\. |\*\*.*\*\*/m.test(plainText);
-                      if (hasMarkdownSyntax) {
-                        // Use marked to render Markdown from plain text
-                        return marked.parse(plainText) as string;
-                      }
-                      // Otherwise use TipTap's HTML output
-                      return editor.getHTML();
-                    })()
+                  dir={dir}
+                  onClick={(event) => {
+                    const target = event.target as HTMLElement;
+                    const link = target.closest('a');
+                    if (link) {
+                      event.preventDefault();
+                      const href = link.getAttribute('href') || '';
+                      if (/^(https?:\/\/|mailto:)/i.test(href)) void systemGateway.openExternal(href);
+                    }
+                    if (target instanceof HTMLInputElement) event.preventDefault();
+                    if (target instanceof HTMLImageElement) setActiveLightboxImg({ url: target.src, title: target.alt });
                   }}
+                  dangerouslySetInnerHTML={{ __html: editor.getHTML() }}
                 />
               </div>
             </div>
@@ -1541,7 +1610,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
                     />
                     <button
                       type="button"
-                      onClick={() => setImages(images.filter((_, i) => i !== index))}
+                      onClick={() => { setImages(images.filter((_, i) => i !== index)); setHasUnsavedChanges(true); }}
                       className="absolute -top-1 -right-1 h-4 w-4 bg-rose-600 text-white rounded-full flex items-center justify-center opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shadow-xs"
                       title="حذف من المعرض"
                     >
@@ -1554,6 +1623,45 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           )}
         </aside>
       </div>
+
+      <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
+        <DialogContent dir={dir} onCloseAutoFocus={(event) => { event.preventDefault(); editor.commands.focus(); }}>
+          <DialogHeader>
+            <DialogTitle>{isRTL ? 'إدراج أو تعديل رابط' : 'Insert or edit link'}</DialogTitle>
+            <DialogDescription>{isRTL ? 'اترك الحقل فارغًا لإزالة الرابط من النص المحدد.' : 'Leave the field empty to remove the selected link.'}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleApplyLink} className="space-y-4">
+            <label className="block space-y-2 text-sm">
+              <span>{isRTL ? 'الرابط' : 'Link URL'}</span>
+              <Input dir="ltr" value={linkUrl} onChange={(event) => { setLinkUrl(event.target.value); setLinkError(''); }} placeholder="https://example.com" />
+            </label>
+            {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setLinkOpen(false)}>{isRTL ? 'إلغاء' : 'Cancel'}</Button><Button type="submit">{isRTL ? 'تطبيق الرابط' : 'Apply link'}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={tableOpen} onOpenChange={setTableOpen}>
+        <DialogContent dir={dir} onCloseAutoFocus={(event) => { event.preventDefault(); editor.commands.focus(); }}>
+          <DialogHeader>
+            <DialogTitle>{isRTL ? 'إدراج جدول' : 'Insert table'}</DialogTitle>
+            <DialogDescription>{isRTL ? 'اختر الحجم. استخدم Tab للتنقل بين الخلايا، واسحب لتحديد خلايا ودمجها.' : 'Choose a size. Use Tab to move between cells and drag to select cells to merge.'}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={(event) => {
+            event.preventDefault();
+            if (!Number.isInteger(tableRows) || !Number.isInteger(tableCols) || tableRows < 1 || tableRows > 20 || tableCols < 1 || tableCols > 10) return;
+            editor.chain().focus().insertTable({ rows: tableRows, cols: tableCols, withHeaderRow: tableHeader }).run();
+            setTableOpen(false);
+          }}>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-2 text-sm"><span>{isRTL ? 'الصفوف' : 'Rows'}</span><Input type="number" min={1} max={20} required value={tableRows || ''} onChange={(event) => setTableRows(Number(event.target.value))} /></label>
+              <label className="space-y-2 text-sm"><span>{isRTL ? 'الأعمدة' : 'Columns'}</span><Input type="number" min={1} max={10} required value={tableCols || ''} onChange={(event) => setTableCols(Number(event.target.value))} /></label>
+            </div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tableHeader} onChange={(event) => setTableHeader(event.target.checked)} />{isRTL ? 'صف للعناوين' : 'Header row'}</label>
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setTableOpen(false)}>{isRTL ? 'إلغاء' : 'Cancel'}</Button><Button type="submit">{isRTL ? 'إضافة الجدول' : 'Add table'}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Full-Screen Lightbox for Images */}
       <ImageLightbox

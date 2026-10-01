@@ -21,7 +21,8 @@
     "postinstall": "electron-builder install-app-deps",
     "dist": "npm run build && electron-builder",
     "dist:mac": "npm run build && electron-builder --mac",
-    "dist:win": "npm run build && electron-builder --win"
+    "dist:win": "npm run build && electron-builder --win",
+    "verify:notes": "node scripts/verify-note-editor.cjs"
   },
   "build": {
     "appId": "com.devventory.app",

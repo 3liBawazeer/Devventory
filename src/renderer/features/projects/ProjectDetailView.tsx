@@ -1,3 +1,6 @@
+import { needsRenewal } from '@shared/features/services/service-renewal';
+import { useRenewalClock } from '@/features/services/useServiceRenewals';
+import { ServiceRenewalBadge } from '@/features/services/components/ServiceRenewalBadge';
 import { systemGateway } from '@/core/system.gateway';
 import { appsRepository } from '@/features/apps/data/apps.repository';
 import { servicesRepository } from '@/features/services/data/services.repository';
@@ -123,6 +126,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onTabChange,
 }) => {
   const { isRTL, language, t } = useLanguage();
+  const renewalNow = useRenewalClock();
   const [project, setProject] = useState<any>(null);
   const [allProjects, setAllProjects] = useState<Project[]>([]);
   const [apps, setApps] = useState<ProjectApp[]>([]);
@@ -472,7 +476,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   let yearlyTotal = 0;
   for (const s of allServices) {
     if (s.status === 'active') {
-      if (s.billingCycle === 'monthly') {
+      if (s.billingCycle === 'daily') {
+        yearlyTotal += s.cost * 365;
+        monthlyTotal += s.cost * 365 / 12;
+      } else if (s.billingCycle === 'monthly') {
         monthlyTotal += s.cost;
         yearlyTotal += s.cost * 12;
       } else if (s.billingCycle === 'yearly') {
@@ -998,6 +1005,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           </div>
 
           </>}
+          {services.some((s) => needsRenewal(s, renewalNow)) && <Badge variant="warning">
+            {isRTL ? 'تجديد خلال ١٥ يومًا أو متأخر' : 'Due within 15 days or overdue'}: {services.filter((s) => needsRenewal(s, renewalNow)).length}
+          </Badge>}
           {services.length === 0 ? (
             <EmptyState
               icon={Server}
@@ -1084,7 +1094,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
                         {/* Renewal */}
                         <td className="py-3 px-4 text-muted-foreground font-mono text-[10px]">
-                          {formatDate(s.renewalDate)}
+                          {formatDate(s.renewalDate, language)}
+                          <div className="mt-1"><ServiceRenewalBadge service={s} now={renewalNow} /></div>
                         </td>
 
                         {/* Dashboard button */}

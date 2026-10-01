@@ -1,3 +1,4 @@
+import { ServiceRenewalService } from './service-renewal.service';
 import { CreateServiceInput, UpdateServiceInput } from '@shared/features/services/service.types';
 import { ActivityRepository } from '@main/features/activity/activity.repository';
 import { ProjectRepository } from '@main/features/projects/project.repository';
@@ -16,6 +17,7 @@ export class ServicesService {
       'service',
       service.id
     );
+    ServiceRenewalService.requestCheck();
     return service;
   }
 
@@ -23,12 +25,14 @@ export class ServicesService {
     const service = await ServiceRepository.update(input);
     if (service.projectId !== null) await ProjectRepository.updateLastActivity(service.projectId);
     await ActivityRepository.log('updated_service', `تم تعديل الخدمة "${service.serviceName}"`, service.projectId, 'service', service.id);
+    ServiceRenewalService.requestCheck();
     return service;
   }
 
   static async delete(id: number) {
     const service = await ServiceRepository.delete(id);
     if (service) await ActivityRepository.log('deleted_service', `تم حذف الخدمة "${service.serviceName}"`, service.projectId, 'service', service.id);
+    ServiceRenewalService.requestCheck();
     return service;
   }
 }

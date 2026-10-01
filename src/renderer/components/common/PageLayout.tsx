@@ -32,8 +32,8 @@ export function PageHeader({ title, description, count, breadcrumbs, metadata, t
   </header>;
 }
 
-export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
-  return <div className="relative w-full sm:max-w-sm">
+export function SearchField({ value, onChange, placeholder, className }: { value: string; onChange: (value: string) => void; placeholder: string; className?: string }) {
+  return <div className={`relative w-full sm:w-60 md:w-64 shrink-0 ${className ?? ''}`}>
     <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
     <Input type="search" aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="ps-9" />
   </div>;
@@ -41,7 +41,7 @@ export function SearchField({ value, onChange, placeholder }: { value: string; o
 
 export function FilterTabs({ tabs, value, onChange }: { tabs: { id: string; label: string }[]; value: string; onChange: (value: string) => void }) {
   const { isRTL } = useLanguage();
-  return <div role="group" aria-label={isRTL ? 'تصفية حسب الحالة' : 'Filter by status'} className="filter-tabs">
+  return <div role="group" aria-label={isRTL ? 'تصفية حسب الحالة' : 'Filter by status'} className="filter-tabs shrink-0">
     {tabs.map((tab) => <button type="button" key={tab.id} aria-pressed={value === tab.id} onClick={() => onChange(tab.id)} className={`filter-tab ${value === tab.id ? 'filter-tab-active' : ''}`}>{tab.label}</button>)}
   </div>;
 }

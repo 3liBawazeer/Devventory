@@ -49,7 +49,7 @@ async function main() {
       `, resolveDir: root, loader: 'ts' }, bundle: true, write: false, platform: 'node', format: 'cjs', external: ['better-sqlite3'],
       plugins: [{ name: 'test-electron-path', setup(build) {
         build.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }));
-        build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const app = { getPath: () => ${JSON.stringify(directory)} }; export const safeStorage = { isEncryptionAvailable: () => false }; export const handlers = new Map(); export const ipcMain = { handle: (key, callback) => handlers.set(key, callback) };`, loader: 'js' }));
+        build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const app = { getPath: () => ${JSON.stringify(directory)} }; export const safeStorage = { isEncryptionAvailable: () => false }; export const handlers = new Map(); export const ipcMain = { handle: (key, callback) => handlers.set(key, callback) }; export const Notification = class { show() {} static isSupported() { return false; } }; export const powerMonitor = { on: () => {} };`, loader: 'js' }));
       }}],
     });
     const compiled = new Module(path.join(root, 'general-items-test.cjs'), module);

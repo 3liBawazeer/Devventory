@@ -325,6 +325,8 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="daily">{t.services.billing.daily}</SelectItem>
+                  <SelectItem value="other">{t.services.billing.other}</SelectItem>
                   <SelectItem value="monthly">{t.services.billing.monthly}</SelectItem>
                   <SelectItem value="yearly">{t.services.billing.yearly}</SelectItem>
                   <SelectItem value="one_time">{t.services.billing.one_time}</SelectItem>
@@ -337,7 +339,9 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block font-semibold mb-1">{t.services.fields.renewalDate}</label>
-              <Input type="date" {...register('renewalDate')} />
+              <Input type="date" {...register('renewalDate')} aria-invalid={!!errors.renewalDate} />
+              {errors.renewalDate && <p className="text-destructive mt-1">{errors.renewalDate.message}</p>}
+              <p className="text-muted-foreground mt-1 text-[10px]">{isRTL ? 'حدد موعد التجديد أو انتهاء الاشتراك للتنبيه قبل ١٥ يومًا. اتركه فارغًا للخدمات بلا موعد انتهاء.' : 'Set the renewal or expiry date for reminders 15 days ahead. Leave blank for services with no expiry.'}</p>
             </div>
             <div>
               <label className="block font-semibold mb-1">{t.services.fields.status}</label>

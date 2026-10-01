@@ -1,3 +1,5 @@
+import { useRenewalClock } from '../useServiceRenewals';
+import { renewalDaysRemaining, RENEWAL_WARNING_DAYS } from '@shared/features/services/service-renewal';
 import { systemGateway } from '@/core/system.gateway';
 import React, { useState } from 'react';
 import {
@@ -46,6 +48,7 @@ export const ServiceDetailsModal: React.FC<ServiceDetailsModalProps> = ({
   onRefresh,
 }) => {
   const { isRTL, t, language } = useLanguage();
+  const renewalNow = useRenewalClock();
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -62,14 +65,11 @@ export const ServiceDetailsModal: React.FC<ServiceDetailsModalProps> = ({
     }
   };
 
-  // Renewal days remaining calculation
-  let daysRemaining: number | null = null;
-  if (service.renewalDate) {
-    const diff = new Date(service.renewalDate).getTime() - new Date().setHours(0, 0, 0, 0);
-    daysRemaining = Math.ceil(diff / (1000 * 60 * 60 * 24));
-  }
+  const daysRemaining = service.status === 'cancelled' ? null : renewalDaysRemaining(service.renewalDate, renewalNow);
 
   const billingCycleLabels: Record<string, string> = {
+    daily: t.services.billing.daily,
+    other: t.services.billing.other,
     monthly: t.services.billing.monthly,
     yearly: t.services.billing.yearly,
     one_time: t.services.billing.one_time,
@@ -172,7 +172,7 @@ export const ServiceDetailsModal: React.FC<ServiceDetailsModalProps> = ({
                   className={`text-[10px] font-semibold mt-0.5 ${
                     daysRemaining < 0
                       ? 'text-rose-400'
-                      : daysRemaining <= 7
+                      : daysRemaining <= RENEWAL_WARNING_DAYS
                       ? 'text-amber-400'
                       : 'text-muted-foreground'
                   }`}

@@ -1,3 +1,7 @@
+import { needsRenewal } from '@shared/features/services/service-renewal';
+import { useRenewalClock } from './useServiceRenewals';
+import { ServiceRenewalBadge } from './components/ServiceRenewalBadge';
+import { NewServiceModal } from './components/NewServiceModal';
 import { systemGateway } from '@/core/system.gateway';
 import { servicesRepository } from '@/features/services/data/services.repository';
 import { projectsRepository } from '@/features/projects/data/projects.repository';
@@ -8,7 +12,7 @@ import { useAppNames } from '../../hooks/useAppNames';
 import { useLanguage } from '../../lib/i18n/LanguageContext';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
-import { Server, Plus, Search, Trash2, ExternalLink } from 'lucide-react';
+import { Server, Plus, Search, Trash2, ExternalLink, Edit } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -23,7 +27,10 @@ interface ServicesViewProps {
 }
 
 export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModal, onNavigateToProject }) => {
-  const { isRTL, t } = useLanguage();
+  const { isRTL, language, t } = useLanguage();
+  const now = useRenewalClock();
+  const [renewalsOnly, setRenewalsOnly] = useState(false);
+  const [editingService, setEditingService] = useState<ServiceItem | null>(null);
   const [servicesList, setServicesList] = useState<ServiceItem[]>([]);
   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
   const appNames = useAppNames([...projectsMap.keys()]);
@@ -67,12 +74,13 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
     }
   };
 
+  const dueCount = servicesList.filter((s) => matchesProjectFilter(s.projectId, projectFilter) && needsRenewal(s, now)).length;
   const filteredServices = servicesList.filter((s) => {
     const query = searchQuery.toLowerCase();
     const serviceName = (s.serviceName || '').toLowerCase();
     const provider = (s.provider || '').toLowerCase();
     const projectName = ((s.projectId === null ? (isRTL ? 'عام' : 'General') : projectsMap.get(s.projectId)) || '').toLowerCase();
-    return matchesProjectFilter(s.projectId, projectFilter) && (serviceName.includes(query) || provider.includes(query) || projectName.includes(query));
+    return (!renewalsOnly || needsRenewal(s, now)) && matchesProjectFilter(s.projectId, projectFilter) && (serviceName.includes(query) || provider.includes(query) || projectName.includes(query));
   });
 
   return (
@@ -83,13 +91,23 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
       <div className="page-toolbar">
         <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
         <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
+        <Button
+          variant={renewalsOnly ? 'default' : 'outline'}
+          size="sm"
+          aria-pressed={renewalsOnly}
+          onClick={() => setRenewalsOnly((value) => !value)}
+          className="h-9 gap-1.5 shrink-0"
+        >
+          {isRTL ? 'تجديد خلال ١٥ يومًا أو متأخر' : 'Due within 15 days or overdue'}
+          <Badge variant="secondary">{dueCount}</Badge>
+        </Button>
       </div>
 
       <Card>
         <CardContent className="p-0 overflow-x-auto">
           {isLoading ? (
             <LoadingState />
-          ) : loadError ? <LoadError message={loadError} onRetry={fetchServicesData} /> : filteredServices.length === 0 && (projectFilter !== 'all' || searchQuery) ? (<NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); }} />) : filteredServices.length === 0 ? (
+          ) : loadError ? <LoadError message={loadError} onRetry={fetchServicesData} /> : filteredServices.length === 0 && (projectFilter !== 'all' || searchQuery || renewalsOnly) ? (<NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); setRenewalsOnly(false); }} />) : filteredServices.length === 0 ? (
             <EmptyState
               icon={Server}
               title={isRTL ? 'لا توجد خدمات مضافة' : 'No services yet'}
@@ -126,7 +144,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                       <td className="py-2.5 px-4 font-semibold text-foreground">
                         {formatCurrency(s.cost, s.currency)}<span className="text-muted-foreground font-normal">/{billingCycleLabel(s.billingCycle, isRTL)}</span>
                       </td>
-                      <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{formatDate(s.renewalDate)}</td>
+                      <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{formatDate(s.renewalDate, language)}<div className="mt-1"><ServiceRenewalBadge service={s} now={now} /></div></td>
                       <td className="py-2.5 px-4">
                         {s.dashboardUrl ? (
                           <button
@@ -148,6 +166,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
+                        <Button variant="ghost" size="icon" aria-label={isRTL ? 'تعديل الخدمة' : 'Edit service'} onClick={() => setEditingService(s)} className="h-6 w-6 text-muted-foreground hover:text-primary"><Edit className="h-3 w-3" /></Button>
                         <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)}
                           className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <Trash2 className="h-3 w-3" />
@@ -161,6 +180,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
           )}
         </CardContent>
       </Card>
+      <NewServiceModal isOpen={editingService !== null} serviceToEdit={editingService} onClose={() => setEditingService(null)} onSuccess={() => { setEditingService(null); void fetchServicesData(); }} />
     </div>
   );
 };

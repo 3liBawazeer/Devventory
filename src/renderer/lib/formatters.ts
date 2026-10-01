@@ -24,9 +24,12 @@ export function formatDate(dateString?: string | null, lang?: 'ar' | 'en'): stri
   const currentLang = lang || getCurrentLanguage();
   if (!dateString) return currentLang === 'ar' ? 'غير محدد' : 'Unspecified';
   try {
-    const d = new Date(dateString);
-    const locale = currentLang === 'ar' ? 'ar-SA' : 'en-US';
+    // Date-only deadlines are local calendar dates, not UTC timestamps.
+    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateString) ? `${dateString}T00:00:00` : dateString);
+    if (isNaN(d.getTime())) return dateString;
+    const locale = currentLang === 'ar' ? 'ar-u-ca-gregory' : 'en-US';
     return new Intl.DateTimeFormat(locale, {
+      calendar: 'gregory',
       year: 'numeric',
       month: 'short',
       day: 'numeric',

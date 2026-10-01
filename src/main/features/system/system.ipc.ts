@@ -1,8 +1,20 @@
-import { ipcMain, dialog, shell, BrowserWindow, nativeTheme } from 'electron';
+import { ipcMain, dialog, shell, BrowserWindow, nativeTheme, clipboard } from 'electron';
 import { exec } from 'child_process';
 import fs from 'fs';
 
 export function registerSystemIpc() {
+  ipcMain.handle('system:writeClipboard', (_event, data: { text: string; html?: string }) => {
+    if (!data || typeof data.text !== 'string' || (data.html !== undefined && typeof data.html !== 'string')) {
+      return { success: false, error: 'محتوى النسخ غير صالح' };
+    }
+    try {
+      clipboard.write({ text: data.text, html: data.html });
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message || 'تعذر النسخ' };
+    }
+  });
+
   ipcMain.handle('window:minimize', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
     win?.minimize();
@@ -12,14 +24,34 @@ export function registerSystemIpc() {
   ipcMain.handle('window:maximize', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
     if (win) {
+      if (process.platform === 'darwin') {
+        const next = !win.isFullScreen();
+        win.setFullScreen(next);
+        return { success: true, isMaximized: next, isFullScreen: next };
+      }
       if (win.isMaximized()) {
         win.unmaximize();
       } else {
         win.maximize();
       }
-      return { success: true, isMaximized: win.isMaximized() };
+      return { success: true, isMaximized: win.isMaximized(), isFullScreen: false };
     }
-    return { success: false, isMaximized: false };
+    return { success: false, isMaximized: false, isFullScreen: false };
+  });
+
+  ipcMain.handle('window:toggleFullScreen', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    if (win) {
+      const next = !win.isFullScreen();
+      win.setFullScreen(next);
+      return { success: true, isFullScreen: next, isMaximized: next };
+    }
+    return { success: false, isFullScreen: false, isMaximized: false };
+  });
+
+  ipcMain.handle('window:isFullScreen', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    return win?.isFullScreen() ?? false;
   });
 
   ipcMain.handle('window:close', (event) => {
@@ -30,6 +62,9 @@ export function registerSystemIpc() {
 
   ipcMain.handle('window:isMaximized', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) || BrowserWindow.getFocusedWindow();
+    if (process.platform === 'darwin') {
+      return win?.isFullScreen() ?? false;
+    }
     return win?.isMaximized() ?? false;
   });
 

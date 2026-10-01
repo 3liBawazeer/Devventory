@@ -1,4 +1,4 @@
-export type BillingCycle = 'monthly' | 'yearly' | 'one_time' | 'free';
+export type BillingCycle = 'daily' | 'monthly' | 'yearly' | 'other' | 'one_time' | 'free';
 export type ServiceStatus = 'active' | 'cancelled' | 'expired';
 
 export interface ServiceItem {

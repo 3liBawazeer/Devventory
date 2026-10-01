@@ -62,6 +62,7 @@ const api = {
     getDbPath: () => ipcRenderer.invoke('backup:getDbPath'),
   },
   system: {
+    writeClipboard: (data: { text: string; html?: string }) => ipcRenderer.invoke('system:writeClipboard', data),
     openExternal: (url: string) => ipcRenderer.invoke('system:openExternal', url),
     selectFolder: () => ipcRenderer.invoke('system:selectFolder'),
     selectImage: () => ipcRenderer.invoke('system:selectImage'),
@@ -73,8 +74,17 @@ const api = {
   windowControls: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
     maximize: () => ipcRenderer.invoke('window:maximize'),
+    toggleFullScreen: () => ipcRenderer.invoke('window:toggleFullScreen'),
     close: () => ipcRenderer.invoke('window:close'),
     isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+    isFullScreen: () => ipcRenderer.invoke('window:isFullScreen'),
+    onWindowStateChanged: (callback: (state: { isFullScreen: boolean; isMaximized: boolean }) => void) => {
+      const listener = (_event: any, state: { isFullScreen: boolean; isMaximized: boolean }) => callback(state);
+      ipcRenderer.on('window:state-changed', listener);
+      return () => {
+        ipcRenderer.removeListener('window:state-changed', listener);
+      };
+    },
   },
   ai: {
     deleteProfile: (id: string) => ipcRenderer.invoke('ai:deleteProfile', id),

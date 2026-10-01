@@ -28,6 +28,7 @@ export class AppsRepository {
       );
       const totalMonthlyCost = linkedServices.reduce((sum, s) => {
         if (s.status !== 'active') return sum;
+        if (s.billingCycle === 'daily') return sum + s.cost * 365 / 12;
         if (s.billingCycle === 'monthly') return sum + s.cost;
         if (s.billingCycle === 'yearly') return sum + s.cost / 12;
         return sum;

@@ -1,3 +1,4 @@
+import { useServiceRenewalCount } from '@/features/services/useServiceRenewals';
 import { projectsRepository } from '@/features/projects/data/projects.repository';
 import React, { useEffect, useState } from 'react';
 import {
@@ -54,6 +55,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { open, toggleSidebar } = useSidebar();
   const { isRTL, t } = useLanguage();
   const [projectsList, setProjectsList] = useState<Project[]>([]);
+  const renewalCount = useServiceRenewalCount(refreshTrigger);
+  const renewalLabel = isRTL ? `${renewalCount} خدمات تحتاج تجديدًا خلال ١٥ يومًا أو متأخرة` : `${renewalCount} services due within 15 days or overdue`;
 
   useEffect(() => {
     projectsRepository.getAll().then((res) => {
@@ -197,9 +200,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             { id: 'notes' as const, label: t.sidebar.notes, icon: FileText },
           ]).map(({ id, label, icon: Icon }) => {
             const active = currentView === id;
-            const button = <button type="button" aria-current={active ? 'page' : undefined} aria-label={label} onClick={() => onNavigate(id)}
-              className={cn('w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start', open ? 'px-2.5 gap-2.5' : 'justify-center px-0', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
+            const button = <button type="button" aria-current={active ? 'page' : undefined} aria-label={id === 'services' && renewalCount > 0 ? `${label}: ${renewalLabel}` : label} onClick={() => onNavigate(id)}
+              className={cn('relative w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start', open ? 'px-2.5 gap-2.5' : 'justify-center px-0', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
               <Icon className="h-4 w-4 shrink-0" />{open && <span className="truncate">{label}</span>}
+              {id === 'services' && renewalCount > 0 && <span title={renewalLabel} className={cn('rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-1.5 text-[10px] font-bold', open ? 'ms-auto' : 'absolute -top-1 -end-1')}>{renewalCount}</span>}
             </button>;
             return open ? <React.Fragment key={id}>{button}</React.Fragment> : <Tooltip key={id}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side={isRTL ? 'left' : 'right'}>{label}</TooltipContent></Tooltip>;
           })}

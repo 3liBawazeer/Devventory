@@ -1,0 +1,995 @@
+diff --git a/src/shared/features/services/service.types.ts b/src/shared/features/services/service.types.ts
+--- a/src/shared/features/services/service.types.ts
++++ b/src/shared/features/services/service.types.ts
+@@ -1,4 +1,4 @@
+-export type BillingCycle = 'monthly' | 'yearly' | 'one_time' | 'free';
++export type BillingCycle = 'daily' | 'monthly' | 'yearly' | 'other' | 'one_time' | 'free';
+ export type ServiceStatus = 'active' | 'cancelled' | 'expired';
+ 
+ export interface ServiceItem {
+diff --git a/src/shared/features/services/service.schema.ts b/src/shared/features/services/service.schema.ts
+--- a/src/shared/features/services/service.schema.ts
++++ b/src/shared/features/services/service.schema.ts
+@@ -1,4 +1,5 @@
+ import { z } from 'zod';
++import { isValidRenewalDate } from './service-renewal';
+ 
+ export const createServiceSchema = z.object({
+   projectId: z.number().int().positive().nullable(),
+@@ -10,8 +11,8 @@
+   planName: z.string().optional(),
+   cost: z.number().min(0, 'التكلفة لا يمكن أن تكون بالسالب').default(0),
+   currency: z.string().default('USD'),
+-  billingCycle: z.enum(['monthly', 'yearly', 'one_time', 'free']).default('monthly'),
+-  renewalDate: z.string().optional(),
++  billingCycle: z.enum(['daily', 'monthly', 'yearly', 'other', 'one_time', 'free']).default('monthly'),
++  renewalDate: z.string().refine((value) => value === '' || isValidRenewalDate(value), 'تاريخ التجديد غير صالح / Invalid renewal date').optional(),
+   dashboardUrl: z.string().url('رابط غير صالح').optional().or(z.literal('')),
+   localFolderPath: z.string().optional().or(z.literal('')),
+   notes: z.string().optional(),
+diff --git a/src/shared/features/services/service-renewal.ts b/src/shared/features/services/service-renewal.ts
+new file mode 100644
+--- /dev/null
++++ b/src/shared/features/services/service-renewal.ts
+@@ -0,0 +1,32 @@
++import type { ServiceItem } from './service.types';
++
++export const RENEWAL_WARNING_DAYS = 15;
++const DAY_MS = 86_400_000;
++
++export function localDateKey(now = new Date()): string {
++  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
++}
++
++function calendarDay(value: string): number | null {
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
++  const date = new Date(`${value}T00:00:00Z`);
++  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
++  return date.getTime() / DAY_MS;
++}
++
++export function isValidRenewalDate(value: string): boolean {
++  return calendarDay(value) !== null;
++}
++
++// Compare calendar dates in the user's timezone, without DST or UTC-midnight drift.
++export function renewalDaysRemaining(value?: string | null, now = new Date()): number | null {
++  if (!value) return null;
++  const day = calendarDay(value.includes('T') ? value.split('T')[0] : value);
++  const today = calendarDay(localDateKey(now));
++  return day === null || today === null ? null : day - today;
++}
++
++export function needsRenewal(service: Pick<ServiceItem, 'status' | 'renewalDate'>, now = new Date(), withinDays = RENEWAL_WARNING_DAYS): boolean {
++  const days = renewalDaysRemaining(service.renewalDate, now);
++  return service.status !== 'cancelled' && days !== null && days <= withinDays;
++}
+diff --git a/src/main/database/schema/services.ts b/src/main/database/schema/services.ts
+--- a/src/main/database/schema/services.ts
++++ b/src/main/database/schema/services.ts
+@@ -14,7 +14,7 @@
+   cost: real('cost').notNull().default(0.0),
+   currency: text('currency').notNull().default('USD'),
+   billingCycle: text('billing_cycle', {
+-    enum: ['monthly', 'yearly', 'one_time', 'free'],
++    enum: ['daily', 'monthly', 'yearly', 'other', 'one_time', 'free'],
+   })
+     .notNull()
+     .default('monthly'),
+@@ -43,3 +43,10 @@
+     pk: primaryKey({ columns: [table.serviceId, table.appId] }),
+   })
+ );
++
++// One persisted reminder per service; changing the renewal date permits a new reminder.
++export const serviceRenewalReminders = sqliteTable('service_renewal_reminders', {
++  serviceId: integer('service_id').primaryKey().references(() => servicesList.id, { onDelete: 'cascade' }),
++  renewalDate: text('renewal_date').notNull(),
++  notifiedOn: text('notified_on').notNull(),
++});
+diff --git a/src/main/database/client.ts b/src/main/database/client.ts
+--- a/src/main/database/client.ts
++++ b/src/main/database/client.ts
+@@ -241,6 +241,12 @@
+ 
+   migrateGeneralItems(sqlite);
+ 
++  sqlite.exec(`CREATE TABLE IF NOT EXISTS service_renewal_reminders (
++    service_id INTEGER PRIMARY KEY REFERENCES services_list(id) ON DELETE CASCADE,
++    renewal_date TEXT NOT NULL,
++    notified_on TEXT NOT NULL
++  );`);
++
+   const issueColumns = sqlite.pragma('table_info(issues)') as { name: string }[];
+   if (!issueColumns.some((column) => column.name === 'note_id')) {
+     sqlite.exec('ALTER TABLE issues ADD COLUMN note_id INTEGER REFERENCES notes(id) ON DELETE SET NULL');
+diff --git a/src/main/features/services/service.repository.ts b/src/main/features/services/service.repository.ts
+--- a/src/main/features/services/service.repository.ts
++++ b/src/main/features/services/service.repository.ts
+@@ -1,3 +1,4 @@
++import { needsRenewal, renewalDaysRemaining, RENEWAL_WARNING_DAYS } from '@shared/features/services/service-renewal';
+ import { getDb } from '@main/database/client';
+ import { servicesList, projects, projectApps, serviceApps } from '@main/database/schema';
+ import { CreateServiceInput, UpdateServiceInput } from '@shared/features/services/service.types';
+@@ -231,23 +232,19 @@
+     return deleted;
+   }
+ 
+-  static async getUpcomingRenewals(withinDays = 14) {
+-    const db = getDb();
+-    const services = await db.select().from(servicesList).where(eq(servicesList.status, 'active'));
++  static async getUpcomingRenewals(withinDays = RENEWAL_WARNING_DAYS) {
++    const db = getDb();
++    const services = await db.select().from(servicesList);
+     const allProjects = await db.select().from(projects);
+     const projectMap = new Map(allProjects.map((p) => [p.id, p.name]));
+ 
+     const today = new Date();
+-    const targetDate = new Date();
+-    targetDate.setDate(today.getDate() + withinDays);
+ 
+     const upcoming = [];
+     for (const service of services) {
+       if (!service.renewalDate) continue;
+-      const renewal = new Date(service.renewalDate);
+-      if (renewal >= today && renewal <= targetDate) {
+-        const diffTime = renewal.getTime() - today.getTime();
+-        const daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
++      if (needsRenewal(service, today, withinDays)) {
++        const daysRemaining = renewalDaysRemaining(service.renewalDate, today)!;
+ 
+         upcoming.push({
+           serviceId: service.id,
+@@ -277,7 +274,10 @@
+     let yearly = 0;
+ 
+     for (const s of activeServices) {
+-      if (s.billingCycle === 'monthly') {
++      if (s.billingCycle === 'daily') {
++        yearly += s.cost * 365;
++        monthly += s.cost * 365 / 12;
++      } else if (s.billingCycle === 'monthly') {
+         monthly += s.cost;
+         yearly += s.cost * 12;
+       } else if (s.billingCycle === 'yearly') {
+diff --git a/src/main/features/services/service-renewal.repository.ts b/src/main/features/services/service-renewal.repository.ts
+new file mode 100644
+--- /dev/null
++++ b/src/main/features/services/service-renewal.repository.ts
+@@ -0,0 +1,19 @@
++import { getDb } from '@main/database/client';
++import { servicesList, serviceRenewalReminders } from '@main/database/schema';
++import { eq } from 'drizzle-orm';
++import { needsRenewal } from '@shared/features/services/service-renewal';
++
++export class ServiceRenewalRepository {
++  static async getDue(now: Date) {
++    const rows = await getDb().select({
++      service: servicesList,
++      reminder: serviceRenewalReminders,
++    }).from(servicesList).leftJoin(serviceRenewalReminders, eq(servicesList.id, serviceRenewalReminders.serviceId));
++    return rows.filter(({ service }) => needsRenewal(service, now));
++  }
++
++  static async markNotified(serviceId: number, renewalDate: string, notifiedOn: string) {
++    await getDb().insert(serviceRenewalReminders).values({ serviceId, renewalDate, notifiedOn })
++      .onConflictDoUpdate({ target: serviceRenewalReminders.serviceId, set: { renewalDate, notifiedOn } });
++  }
++}
+diff --git a/src/main/features/services/service-renewal.service.ts b/src/main/features/services/service-renewal.service.ts
+new file mode 100644
+--- /dev/null
++++ b/src/main/features/services/service-renewal.service.ts
+@@ -0,0 +1,87 @@
++import { app, Notification, powerMonitor } from 'electron';
++import { localDateKey, renewalDaysRemaining } from '@shared/features/services/service-renewal';
++import { ServiceRenewalRepository } from './service-renewal.repository';
++
++export class ServiceRenewalService {
++  private static timer: ReturnType<typeof setInterval> | undefined;
++  private static checking = false;
++  private static openApp: () => void = () => {};
++  // Keep native notifications alive and prevent duplicates while delivery is pending.
++  private static notifications = new Map<number, { key: string; notification: Notification }>();
++  private static onResume = () => { void this.check(); };
++
++  static start(openApp: () => void) {
++    if (this.timer) return;
++    this.openApp = openApp;
++    this.timer = setInterval(() => { void this.check(); }, 60_000);
++    this.timer.unref();
++    powerMonitor.on('resume', this.onResume);
++    void this.check();
++  }
++
++  static requestCheck() {
++    if (this.timer) void this.check();
++  }
++
++  static stop() {
++    if (this.timer) clearInterval(this.timer);
++    this.timer = undefined;
++    powerMonitor.removeListener('resume', this.onResume);
++    for (const { notification } of this.notifications.values()) notification.close();
++    this.notifications.clear();
++  }
++
++  static async check(now = new Date()) {
++    if (this.checking || !Notification.isSupported()) return;
++    this.checking = true;
++    try {
++      const today = localDateKey(now);
++      const rows = await ServiceRenewalRepository.getDue(now);
++      const dueIds = new Set(rows.map(({ service }) => service.id));
++      for (const [id, { notification }] of this.notifications) {
++        if (!dueIds.has(id)) {
++          notification.close();
++          this.notifications.delete(id);
++        }
++      }
++      for (const { service, reminder } of rows) {
++        const renewalDate = service.renewalDate!;
++        const key = `${renewalDate}:${today}`;
++        if (reminder?.renewalDate === renewalDate && reminder.notifiedOn === today) continue;
++        if (this.notifications.get(service.id)?.key === key) continue;
++        this.notifications.get(service.id)?.notification.close();
++        const days = renewalDaysRemaining(renewalDate, now)!;
++        const ar = app.getLocale().startsWith('ar');
++        const timing = ar
++          ? days < 0 ? `متأخر منذ ${Math.abs(days)} يوم` : days === 0 ? 'مستحق اليوم' : `متبقي ${days} يوم`
++          : days < 0 ? `${Math.abs(days)} days overdue` : days === 0 ? 'due today' : `${days} days remaining`;
++        const notification = new Notification({
++          title: ar ? 'Devventory — تذكير بتجديد الخدمة' : 'Devventory — Service renewal reminder',
++          body: ar
++            ? `الخدمة «${service.serviceName}»: ${timing}. موعد التجديد أو انتهاء الاشتراك: ${renewalDate.split('T')[0]}. جدد الاشتراك وحدّث تاريخ التجديد القادم في قسم الخدمات.`
++            : `${service.serviceName}: ${timing}. Renewal or expiry: ${renewalDate.split('T')[0]}. Renew your subscription and update its next renewal date in Services.`,
++        });
++        this.notifications.set(service.id, { key, notification });
++        const release = () => {
++          if (this.notifications.get(service.id)?.notification === notification) this.notifications.delete(service.id);
++        };
++        notification.once('show', () => {
++          void ServiceRenewalRepository.markNotified(service.id, renewalDate, today)
++            .catch((error) => console.error('Failed to save renewal reminder:', error));
++        });
++        notification.once('click', () => this.openApp());
++        notification.once('close', release);
++        notification.once('failed', (_event, error) => {
++          release();
++          console.error('Failed to show renewal notification:', error);
++        });
++        try { notification.show(); }
++        catch (error) { release(); console.error('Failed to show renewal notification:', error); }
++      }
++    } catch (error) {
++      console.error('Failed to check service renewals:', error);
++    } finally {
++      this.checking = false;
++    }
++  }
++}
+diff --git a/src/main/features/services/services.service.ts b/src/main/features/services/services.service.ts
+--- a/src/main/features/services/services.service.ts
++++ b/src/main/features/services/services.service.ts
+@@ -1,3 +1,4 @@
++import { ServiceRenewalService } from './service-renewal.service';
+ import { CreateServiceInput, UpdateServiceInput } from '@shared/features/services/service.types';
+ import { ActivityRepository } from '@main/features/activity/activity.repository';
+ import { ProjectRepository } from '@main/features/projects/project.repository';
+@@ -16,6 +17,7 @@
+       'service',
+       service.id
+     );
++    ServiceRenewalService.requestCheck();
+     return service;
+   }
+ 
+@@ -23,12 +25,14 @@
+     const service = await ServiceRepository.update(input);
+     if (service.projectId !== null) await ProjectRepository.updateLastActivity(service.projectId);
+     await ActivityRepository.log('updated_service', `تم تعديل الخدمة "${service.serviceName}"`, service.projectId, 'service', service.id);
++    ServiceRenewalService.requestCheck();
+     return service;
+   }
+ 
+   static async delete(id: number) {
+     const service = await ServiceRepository.delete(id);
+     if (service) await ActivityRepository.log('deleted_service', `تم حذف الخدمة "${service.serviceName}"`, service.projectId, 'service', service.id);
++    ServiceRenewalService.requestCheck();
+     return service;
+   }
+ }
+diff --git a/src/main/features/dashboard/dashboard.service.ts b/src/main/features/dashboard/dashboard.service.ts
+--- a/src/main/features/dashboard/dashboard.service.ts
++++ b/src/main/features/dashboard/dashboard.service.ts
+@@ -15,7 +15,7 @@
+     const { pending, overdue, todayTasks } = await TaskRepository.getPendingAndOverdue();
+     const { open, highPriority } = await IssueRepository.getOpenAndHighPriority();
+ 
+-    const upcomingRenewals = await ServiceRepository.getUpcomingRenewals(14);
++    const upcomingRenewals = await ServiceRepository.getUpcomingRenewals();
+     const expenses = await ServiceRepository.calculateExpenses();
+     const recentActivities = await ActivityRepository.getRecent(15);
+ 
+@@ -32,7 +32,8 @@
+       let pMonthlyCost = 0;
+       for (const s of pServices) {
+         if (s.status === 'active') {
+-          if (s.billingCycle === 'monthly') pMonthlyCost += s.cost;
++          if (s.billingCycle === 'daily') pMonthlyCost += s.cost * 365 / 12;
++          else if (s.billingCycle === 'monthly') pMonthlyCost += s.cost;
+           else if (s.billingCycle === 'yearly') pMonthlyCost += s.cost / 12;
+         }
+       }
+diff --git a/src/main/features/apps/apps.repository.ts b/src/main/features/apps/apps.repository.ts
+--- a/src/main/features/apps/apps.repository.ts
++++ b/src/main/features/apps/apps.repository.ts
+@@ -28,6 +28,7 @@
+       );
+       const totalMonthlyCost = linkedServices.reduce((sum, s) => {
+         if (s.status !== 'active') return sum;
++        if (s.billingCycle === 'daily') return sum + s.cost * 365 / 12;
+         if (s.billingCycle === 'monthly') return sum + s.cost;
+         if (s.billingCycle === 'yearly') return sum + s.cost / 12;
+         return sum;
+diff --git a/src/main/main.ts b/src/main/main.ts
+--- a/src/main/main.ts
++++ b/src/main/main.ts
+@@ -5,6 +5,7 @@
+ import { createMainWindow } from './window';
+ import { initDatabase } from './database/client';
+ import { registerAllIpcHandlers } from './ipc';
++import { ServiceRenewalService } from './features/services/service-renewal.service';
+ 
+ nativeTheme.themeSource = 'dark';
+ 
+@@ -25,6 +26,7 @@
+ fs.mkdirSync(profilePath, { recursive: true });
+ app.setPath('userData', profilePath);
+ app.setName('Devventory');
++if (process.platform === 'win32') app.setAppUserModelId('com.devventory.app');
+ 
+ let mainWindow: BrowserWindow | null = null;
+ 
+@@ -50,11 +52,19 @@
+ 
+   // 3. Create Main Application Window
+   mainWindow = createMainWindow();
++  ServiceRenewalService.start(() => {
++    if (!mainWindow || mainWindow.isDestroyed()) mainWindow = createMainWindow();
++    if (mainWindow.isMinimized()) mainWindow.restore();
++    mainWindow.show();
++    mainWindow.focus();
++  });
+ }
+ 
+ app.whenReady().then(bootstrap).catch((err) => {
+   console.error('❌ Failed to bootstrap Main Process:', err);
+ });
++
++app.on('before-quit', () => ServiceRenewalService.stop());
+ 
+ app.on('window-all-closed', () => {
+   if (process.platform !== 'darwin') {
+@@ -64,6 +74,6 @@
+ 
+ app.on('activate', () => {
+   if (BrowserWindow.getAllWindows().length === 0) {
+-    createMainWindow();
++    mainWindow = createMainWindow();
+   }
+ });
+diff --git a/src/renderer/features/services/data/services.repository.ts b/src/renderer/features/services/data/services.repository.ts
+--- a/src/renderer/features/services/data/services.repository.ts
++++ b/src/renderer/features/services/data/services.repository.ts
+@@ -1,8 +1,16 @@
+ import { CreateServiceInput, UpdateServiceInput } from '@shared/features/services/service.types';
++
++export const SERVICES_CHANGED_EVENT = 'services-changed';
++
++async function notifyChange<T extends { success: boolean }>(request: Promise<T>): Promise<T> {
++  const result = await request;
++  if (result.success) window.dispatchEvent(new Event(SERVICES_CHANGED_EVENT));
++  return result;
++}
+ 
+ export const servicesRepository = {
+   getAll: (projectId?: number) => window.api.services.getAll(projectId),
+-  create: (input: CreateServiceInput) => window.api.services.create(input),
+-  update: (input: UpdateServiceInput) => window.api.services.update(input),
+-  delete: (id: number) => window.api.services.delete(id),
++  create: (input: CreateServiceInput) => notifyChange(window.api.services.create(input)),
++  update: (input: UpdateServiceInput) => notifyChange(window.api.services.update(input)),
++  delete: (id: number) => notifyChange(window.api.services.delete(id)),
+ };
+diff --git a/src/renderer/features/services/useServiceRenewals.ts b/src/renderer/features/services/useServiceRenewals.ts
+new file mode 100644
+--- /dev/null
++++ b/src/renderer/features/services/useServiceRenewals.ts
+@@ -0,0 +1,42 @@
++import { useEffect, useState } from 'react';
++import type { ServiceItem } from '@shared/features/services/service.types';
++import { needsRenewal } from '@shared/features/services/service-renewal';
++import { servicesRepository, SERVICES_CHANGED_EVENT } from './data/services.repository';
++
++export function useServiceRenewalCount(refreshTrigger = 0) {
++  const [count, setCount] = useState(0);
++  useEffect(() => {
++    let active = true;
++    const refresh = async () => {
++      try {
++        const result = await servicesRepository.getAll();
++        if (active && result.success) setCount((result.data || []).filter((service: ServiceItem) => needsRenewal(service)).length);
++      } catch (error) { console.error('Failed to load renewal count:', error); }
++    };
++    void refresh();
++    const timer = window.setInterval(refresh, 60_000);
++    window.addEventListener(SERVICES_CHANGED_EVENT, refresh);
++    window.addEventListener('focus', refresh);
++    return () => {
++      active = false;
++      window.clearInterval(timer);
++      window.removeEventListener(SERVICES_CHANGED_EVENT, refresh);
++      window.removeEventListener('focus', refresh);
++    };
++  }, [refreshTrigger]);
++  return count;
++}
++
++export function useRenewalClock() {
++  const [now, setNow] = useState(() => new Date());
++  useEffect(() => {
++    const refresh = () => setNow(new Date());
++    const timer = window.setInterval(refresh, 60_000);
++    window.addEventListener('focus', refresh);
++    return () => {
++      window.clearInterval(timer);
++      window.removeEventListener('focus', refresh);
++    };
++  }, []);
++  return now;
++}
+diff --git a/src/renderer/features/services/ServicesView.tsx b/src/renderer/features/services/ServicesView.tsx
+--- a/src/renderer/features/services/ServicesView.tsx
++++ b/src/renderer/features/services/ServicesView.tsx
+@@ -1,3 +1,7 @@
++import { needsRenewal } from '@shared/features/services/service-renewal';
++import { useRenewalClock } from './useServiceRenewals';
++import { ServiceRenewalBadge } from './components/ServiceRenewalBadge';
++import { NewServiceModal } from './components/NewServiceModal';
+ import { systemGateway } from '@/core/system.gateway';
+ import { servicesRepository } from '@/features/services/data/services.repository';
+ import { projectsRepository } from '@/features/projects/data/projects.repository';
+@@ -8,7 +12,7 @@
+ import { useLanguage } from '../../lib/i18n/LanguageContext';
+ import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '../../components/common/PageLayout';
+ import React, { useEffect, useState } from 'react';
+-import { Server, Plus, Search, Trash2, ExternalLink } from 'lucide-react';
++import { Server, Plus, Search, Trash2, ExternalLink, Edit } from 'lucide-react';
+ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
+ import { Button } from '../../components/ui/button';
+ import { Input } from '../../components/ui/input';
+@@ -24,6 +28,9 @@
+ 
+ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModal, onNavigateToProject }) => {
+   const { isRTL, t } = useLanguage();
++  const now = useRenewalClock();
++  const [renewalsOnly, setRenewalsOnly] = useState(false);
++  const [editingService, setEditingService] = useState<ServiceItem | null>(null);
+   const [servicesList, setServicesList] = useState<ServiceItem[]>([]);
+   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
+   const appNames = useAppNames([...projectsMap.keys()]);
+@@ -67,12 +74,13 @@
+     }
+   };
+ 
++  const dueCount = servicesList.filter((s) => matchesProjectFilter(s.projectId, projectFilter) && needsRenewal(s, now)).length;
+   const filteredServices = servicesList.filter((s) => {
+     const query = searchQuery.toLowerCase();
+     const serviceName = (s.serviceName || '').toLowerCase();
+     const provider = (s.provider || '').toLowerCase();
+     const projectName = ((s.projectId === null ? (isRTL ? 'عام' : 'General') : projectsMap.get(s.projectId)) || '').toLowerCase();
+-    return matchesProjectFilter(s.projectId, projectFilter) && (serviceName.includes(query) || provider.includes(query) || projectName.includes(query));
++    return (!renewalsOnly || needsRenewal(s, now)) && matchesProjectFilter(s.projectId, projectFilter) && (serviceName.includes(query) || provider.includes(query) || projectName.includes(query));
+   });
+ 
+   return (
+@@ -82,6 +90,10 @@
+       </PageHeader>
+       <div className="page-toolbar">
+         <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
++        <Button variant={renewalsOnly ? 'default' : 'outline'} size="sm" aria-pressed={renewalsOnly} onClick={() => setRenewalsOnly((value) => !value)}>
++          {isRTL ? 'تجديد خلال ١٥ يومًا أو متأخر' : 'Due within 15 days or overdue'}
++          <Badge variant="secondary">{dueCount}</Badge>
++        </Button>
+         <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
+       </div>
+ 
+@@ -89,7 +101,7 @@
+         <CardContent className="p-0 overflow-x-auto">
+           {isLoading ? (
+             <LoadingState />
+-          ) : loadError ? <LoadError message={loadError} onRetry={fetchServicesData} /> : filteredServices.length === 0 && (projectFilter !== 'all' || searchQuery) ? (<NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); }} />) : filteredServices.length === 0 ? (
++          ) : loadError ? <LoadError message={loadError} onRetry={fetchServicesData} /> : filteredServices.length === 0 && (projectFilter !== 'all' || searchQuery || renewalsOnly) ? (<NoResults onReset={() => { setSearchQuery(''); setProjectFilter('all'); setRenewalsOnly(false); }} />) : filteredServices.length === 0 ? (
+             <EmptyState
+               icon={Server}
+               title={isRTL ? 'لا توجد خدمات مضافة' : 'No services yet'}
+@@ -126,7 +138,7 @@
+                       <td className="py-2.5 px-4 font-semibold text-foreground">
+                         {formatCurrency(s.cost, s.currency)}<span className="text-muted-foreground font-normal">/{billingCycleLabel(s.billingCycle, isRTL)}</span>
+                       </td>
+-                      <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{formatDate(s.renewalDate)}</td>
++                      <td className="py-2.5 px-4 text-muted-foreground font-mono text-[10px]">{formatDate(s.renewalDate)}<div className="mt-1"><ServiceRenewalBadge service={s} now={now} /></div></td>
+                       <td className="py-2.5 px-4">
+                         {s.dashboardUrl ? (
+                           <button
+@@ -148,6 +160,7 @@
+                         </span>
+                       </td>
+                       <td className="py-2.5 px-4">
++                        <Button variant="ghost" size="icon" aria-label={isRTL ? 'تعديل الخدمة' : 'Edit service'} onClick={() => setEditingService(s)} className="h-6 w-6 text-muted-foreground hover:text-primary"><Edit className="h-3 w-3" /></Button>
+                         <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)}
+                           className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                           <Trash2 className="h-3 w-3" />
+@@ -161,6 +174,7 @@
+           )}
+         </CardContent>
+       </Card>
++      <NewServiceModal isOpen={editingService !== null} serviceToEdit={editingService} onClose={() => setEditingService(null)} onSuccess={() => { setEditingService(null); void fetchServicesData(); }} />
+     </div>
+   );
+ };
+diff --git a/src/renderer/features/services/components/NewServiceModal.tsx b/src/renderer/features/services/components/NewServiceModal.tsx
+--- a/src/renderer/features/services/components/NewServiceModal.tsx
++++ b/src/renderer/features/services/components/NewServiceModal.tsx
+@@ -325,6 +325,8 @@
+                   <SelectValue />
+                 </SelectTrigger>
+                 <SelectContent>
++                  <SelectItem value="daily">{t.services.billing.daily}</SelectItem>
++                  <SelectItem value="other">{t.services.billing.other}</SelectItem>
+                   <SelectItem value="monthly">{t.services.billing.monthly}</SelectItem>
+                   <SelectItem value="yearly">{t.services.billing.yearly}</SelectItem>
+                   <SelectItem value="one_time">{t.services.billing.one_time}</SelectItem>
+@@ -337,7 +339,9 @@
+           <div className="grid grid-cols-2 gap-4">
+             <div>
+               <label className="block font-semibold mb-1">{t.services.fields.renewalDate}</label>
+-              <Input type="date" {...register('renewalDate')} />
++              <Input type="date" {...register('renewalDate')} aria-invalid={!!errors.renewalDate} />
++              {errors.renewalDate && <p className="text-destructive mt-1">{errors.renewalDate.message}</p>}
++              <p className="text-muted-foreground mt-1 text-[10px]">{isRTL ? 'حدد موعد التجديد أو انتهاء الاشتراك للتنبيه قبل ١٥ يومًا. اتركه فارغًا للخدمات بلا موعد انتهاء.' : 'Set the renewal or expiry date for reminders 15 days ahead. Leave blank for services with no expiry.'}</p>
+             </div>
+             <div>
+               <label className="block font-semibold mb-1">{t.services.fields.status}</label>
+diff --git a/src/renderer/features/services/components/ServiceDetailsModal.tsx b/src/renderer/features/services/components/ServiceDetailsModal.tsx
+--- a/src/renderer/features/services/components/ServiceDetailsModal.tsx
++++ b/src/renderer/features/services/components/ServiceDetailsModal.tsx
+@@ -1,3 +1,5 @@
++import { useRenewalClock } from '../useServiceRenewals';
++import { renewalDaysRemaining, RENEWAL_WARNING_DAYS } from '@shared/features/services/service-renewal';
+ import { systemGateway } from '@/core/system.gateway';
+ import React, { useState } from 'react';
+ import {
+@@ -46,6 +48,7 @@
+   onRefresh,
+ }) => {
+   const { isRTL, t, language } = useLanguage();
++  const renewalNow = useRenewalClock();
+   const [copiedUrl, setCopiedUrl] = useState(false);
+   const [copiedEmail, setCopiedEmail] = useState(false);
+ 
+@@ -62,14 +65,11 @@
+     }
+   };
+ 
+-  // Renewal days remaining calculation
+-  let daysRemaining: number | null = null;
+-  if (service.renewalDate) {
+-    const diff = new Date(service.renewalDate).getTime() - new Date().setHours(0, 0, 0, 0);
+-    daysRemaining = Math.ceil(diff / (1000 * 60 * 60 * 24));
+-  }
++  const daysRemaining = service.status === 'cancelled' ? null : renewalDaysRemaining(service.renewalDate, renewalNow);
+ 
+   const billingCycleLabels: Record<string, string> = {
++    daily: t.services.billing.daily,
++    other: t.services.billing.other,
+     monthly: t.services.billing.monthly,
+     yearly: t.services.billing.yearly,
+     one_time: t.services.billing.one_time,
+@@ -172,7 +172,7 @@
+                   className={`text-[10px] font-semibold mt-0.5 ${
+                     daysRemaining < 0
+                       ? 'text-rose-400'
+-                      : daysRemaining <= 7
++                      : daysRemaining <= RENEWAL_WARNING_DAYS
+                       ? 'text-amber-400'
+                       : 'text-muted-foreground'
+                   }`}
+diff --git a/src/renderer/features/services/components/ServiceRenewalBadge.tsx b/src/renderer/features/services/components/ServiceRenewalBadge.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/renderer/features/services/components/ServiceRenewalBadge.tsx
+@@ -0,0 +1,14 @@
++import React from 'react';
++import type { ServiceItem } from '@shared/features/services/service.types';
++import { needsRenewal, renewalDaysRemaining } from '@shared/features/services/service-renewal';
++import { Badge } from '@/components/ui/badge';
++import { useLanguage } from '@/lib/i18n/LanguageContext';
++
++export function ServiceRenewalBadge({ service, now = new Date() }: { service: ServiceItem; now?: Date }) {
++  const { t } = useLanguage();
++  if (!needsRenewal(service, now)) return null;
++  const days = renewalDaysRemaining(service.renewalDate, now)!;
++  return <Badge variant="outline" className={days < 0 ? 'border-rose-500/40 text-rose-500' : 'border-amber-500/40 text-amber-600 dark:text-amber-400'}>
++    {days < 0 ? t.common.daysOverdue.replace('{days}', String(-days)) : days === 0 ? t.common.today : t.common.daysRemaining.replace('{days}', String(days))}
++  </Badge>;
++}
+diff --git a/src/renderer/features/projects/ProjectDetailView.tsx b/src/renderer/features/projects/ProjectDetailView.tsx
+--- a/src/renderer/features/projects/ProjectDetailView.tsx
++++ b/src/renderer/features/projects/ProjectDetailView.tsx
+@@ -1,3 +1,6 @@
++import { needsRenewal } from '@shared/features/services/service-renewal';
++import { useRenewalClock } from '@/features/services/useServiceRenewals';
++import { ServiceRenewalBadge } from '@/features/services/components/ServiceRenewalBadge';
+ import { systemGateway } from '@/core/system.gateway';
+ import { appsRepository } from '@/features/apps/data/apps.repository';
+ import { servicesRepository } from '@/features/services/data/services.repository';
+@@ -123,6 +126,7 @@
+   onTabChange,
+ }) => {
+   const { isRTL, language, t } = useLanguage();
++  const renewalNow = useRenewalClock();
+   const [project, setProject] = useState<any>(null);
+   const [allProjects, setAllProjects] = useState<Project[]>([]);
+   const [apps, setApps] = useState<ProjectApp[]>([]);
+@@ -472,7 +476,10 @@
+   let yearlyTotal = 0;
+   for (const s of allServices) {
+     if (s.status === 'active') {
+-      if (s.billingCycle === 'monthly') {
++      if (s.billingCycle === 'daily') {
++        yearlyTotal += s.cost * 365;
++        monthlyTotal += s.cost * 365 / 12;
++      } else if (s.billingCycle === 'monthly') {
+         monthlyTotal += s.cost;
+         yearlyTotal += s.cost * 12;
+       } else if (s.billingCycle === 'yearly') {
+@@ -998,6 +1005,9 @@
+           </div>
+ 
+           </>}
++          {services.some((s) => needsRenewal(s, renewalNow)) && <Badge variant="warning">
++            {isRTL ? 'تجديد خلال ١٥ يومًا أو متأخر' : 'Due within 15 days or overdue'}: {services.filter((s) => needsRenewal(s, renewalNow)).length}
++          </Badge>}
+           {services.length === 0 ? (
+             <EmptyState
+               icon={Server}
+@@ -1085,6 +1095,7 @@
+                         {/* Renewal */}
+                         <td className="py-3 px-4 text-muted-foreground font-mono text-[10px]">
+                           {formatDate(s.renewalDate)}
++                          <div className="mt-1"><ServiceRenewalBadge service={s} now={renewalNow} /></div>
+                         </td>
+ 
+                         {/* Dashboard button */}
+diff --git a/src/renderer/features/dashboard/DashboardView.tsx b/src/renderer/features/dashboard/DashboardView.tsx
+--- a/src/renderer/features/dashboard/DashboardView.tsx
++++ b/src/renderer/features/dashboard/DashboardView.tsx
+@@ -278,7 +278,7 @@
+                       <div className="text-end shrink-0">
+                         <p className="text-xs font-bold text-emerald-500">{formatCurrency(item.cost, item.currency, language)}</p>
+                         <p className="text-[10px] text-muted-foreground">
+-                          {t.common.daysRemaining.replace('{days}', String(item.daysRemaining))}
++                          {item.daysRemaining < 0 ? t.common.daysOverdue.replace('{days}', String(Math.abs(item.daysRemaining))) : item.daysRemaining === 0 ? t.common.today : t.common.daysRemaining.replace('{days}', String(item.daysRemaining))}
+                         </p>
+                       </div>
+                     </div>
+diff --git a/src/renderer/components/layout/Sidebar.tsx b/src/renderer/components/layout/Sidebar.tsx
+--- a/src/renderer/components/layout/Sidebar.tsx
++++ b/src/renderer/components/layout/Sidebar.tsx
+@@ -1,3 +1,4 @@
++import { useServiceRenewalCount } from '@/features/services/useServiceRenewals';
+ import { projectsRepository } from '@/features/projects/data/projects.repository';
+ import React, { useEffect, useState } from 'react';
+ import {
+@@ -54,6 +55,8 @@
+   const { open, toggleSidebar } = useSidebar();
+   const { isRTL, t } = useLanguage();
+   const [projectsList, setProjectsList] = useState<Project[]>([]);
++  const renewalCount = useServiceRenewalCount(refreshTrigger);
++  const renewalLabel = isRTL ? `${renewalCount} خدمات تحتاج تجديدًا خلال ١٥ يومًا أو متأخرة` : `${renewalCount} services due within 15 days or overdue`;
+ 
+   useEffect(() => {
+     projectsRepository.getAll().then((res) => {
+@@ -197,9 +200,10 @@
+             { id: 'notes' as const, label: t.sidebar.notes, icon: FileText },
+           ]).map(({ id, label, icon: Icon }) => {
+             const active = currentView === id;
+-            const button = <button type="button" aria-current={active ? 'page' : undefined} aria-label={label} onClick={() => onNavigate(id)}
+-              className={cn('w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start', open ? 'px-2.5 gap-2.5' : 'justify-center px-0', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
++            const button = <button type="button" aria-current={active ? 'page' : undefined} aria-label={id === 'services' && renewalCount > 0 ? `${label}: ${renewalLabel}` : label} onClick={() => onNavigate(id)}
++              className={cn('relative w-full h-8 rounded-md text-xs font-semibold flex items-center transition-colors text-start', open ? 'px-2.5 gap-2.5' : 'justify-center px-0', active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
+               <Icon className="h-4 w-4 shrink-0" />{open && <span className="truncate">{label}</span>}
++              {id === 'services' && renewalCount > 0 && <span title={renewalLabel} className={cn('rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-1.5 text-[10px] font-bold', open ? 'ms-auto' : 'absolute -top-1 -end-1')}>{renewalCount}</span>}
+             </button>;
+             return open ? <React.Fragment key={id}>{button}</React.Fragment> : <Tooltip key={id}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side={isRTL ? 'left' : 'right'}>{label}</TooltipContent></Tooltip>;
+           })}
+diff --git a/src/renderer/lib/entity-labels.ts b/src/renderer/lib/entity-labels.ts
+--- a/src/renderer/lib/entity-labels.ts
++++ b/src/renderer/lib/entity-labels.ts
+@@ -30,6 +30,7 @@
+   general: ['عامة', 'General'], idea: ['فكرة', 'Idea'], documentation: ['توثيق', 'Documentation'], decision: ['قرار', 'Decision'], debug: ['تصحيح', 'Debug'], meeting: ['اجتماع', 'Meeting'], deployment: ['نشر', 'Deployment'],
+ }[value][ar ? 0 : 1]);
+ export const billingCycleLabel = (value: BillingCycle, ar: boolean) => ({
++  daily: ['يومي', 'Daily'], other: ['أخرى', 'Other'],
+   monthly: ['شهري', 'Monthly'], yearly: ['سنوي', 'Yearly'], one_time: ['مرة واحدة', 'One time'], free: ['مجاني', 'Free'],
+ }[value][ar ? 0 : 1]);
+ export const serviceStatusLabel = (value: ServiceStatus, ar: boolean) => ({
+diff --git a/src/renderer/lib/formatters.ts b/src/renderer/lib/formatters.ts
+--- a/src/renderer/lib/formatters.ts
++++ b/src/renderer/lib/formatters.ts
+@@ -24,7 +24,8 @@
+   const currentLang = lang || getCurrentLanguage();
+   if (!dateString) return currentLang === 'ar' ? 'غير محدد' : 'Unspecified';
+   try {
+-    const d = new Date(dateString);
++    // Date-only deadlines are local calendar dates, not UTC timestamps.
++    const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateString) ? `${dateString}T00:00:00` : dateString);
+     const locale = currentLang === 'ar' ? 'ar-SA' : 'en-US';
+     return new Intl.DateTimeFormat(locale, {
+       year: 'numeric',
+diff --git a/src/renderer/lib/i18n/translations.ts b/src/renderer/lib/i18n/translations.ts
+--- a/src/renderer/lib/i18n/translations.ts
++++ b/src/renderer/lib/i18n/translations.ts
+@@ -157,7 +157,7 @@
+         planNamePlaceholder: 'مثال: Pro Plan, Starter, Pay-as-you-go',
+         cost: 'التكلفة (Cost) *',
+         currency: 'العملة',
+-        billingCycle: 'دورة الفوترة',
++        billingCycle: 'نوع الخطة / دورة الفوترة',
+         renewalDate: 'تاريخ التجديد القادم',
+         status: 'حالة الخدمة',
+         dashboardUrl: 'رابط لوحة التحكم (Dashboard URL)',
+@@ -172,6 +172,8 @@
+         notesPlaceholder: 'معلومات عن الخطة أو الإعدادات الخاصة...',
+       },
+       billing: {
++        daily: 'يومياً',
++        other: 'أخرى',
+         monthly: 'شهرياً',
+         yearly: 'سنوياً',
+         one_time: 'دفعة واحدة',
+@@ -482,7 +484,7 @@
+         planNamePlaceholder: 'e.g. Pro Plan, Starter, Pay-as-you-go',
+         cost: 'Cost *',
+         currency: 'Currency',
+-        billingCycle: 'Billing Cycle',
++        billingCycle: 'Plan / Billing Cycle',
+         renewalDate: 'Next Renewal Date',
+         status: 'Service Status',
+         dashboardUrl: 'Dashboard URL',
+@@ -497,6 +499,8 @@
+         notesPlaceholder: 'Details about plan or special configurations...',
+       },
+       billing: {
++        daily: 'Daily',
++        other: 'Other',
+         monthly: 'Monthly',
+         yearly: 'Yearly',
+         one_time: 'One-time',
+diff --git a/scripts/verify-service-renewals.cjs b/scripts/verify-service-renewals.cjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/verify-service-renewals.cjs
+@@ -0,0 +1,165 @@
++// ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron scripts/verify-service-renewals.cjs
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++const Module = require('node:module');
++const esbuild = require('esbuild');
++
++async function main() {
++  const root = path.resolve(__dirname, '..');
++  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'devventory-renewals-'));
++  const result = await esbuild.build({
++    stdin: { contents: `
++      export { initDatabase, getDb } from './src/main/database/client';
++      export { ServiceRepository } from './src/main/features/services/service.repository';
++      export { ServiceRenewalRepository } from './src/main/features/services/service-renewal.repository';
++      export { ServiceRenewalService } from './src/main/features/services/service-renewal.service';
++      export * from './src/shared/features/services/service-renewal';
++      export * from './src/shared/features/services/service.schema';
++      export { formatDate } from './src/renderer/lib/formatters';
++      export { serviceRenewalReminders } from './src/main/database/schema';
++      export { Notification, powerMonitor } from 'electron';
++    `, resolveDir: root, loader: 'ts' },
++    bundle: true, write: false, platform: 'node', format: 'cjs', external: ['better-sqlite3'],
++    plugins: [{ name: 'electron-fixture', setup(build) {
++      build.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }));
++      build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ loader: 'js', contents: `
++        import { EventEmitter } from 'node:events';
++        export const app = { getPath: () => ${JSON.stringify(directory)}, getLocale: () => 'ar' };
++        export const powerMonitor = new EventEmitter();
++        export class Notification extends EventEmitter {
++          static supported = true;
++          static fail = false;
++          static shown = [];
++          static isSupported() { return this.supported; }
++          constructor(options) { super(); this.options = options; }
++          show() {
++            if (Notification.fail) this.emit('failed', {}, 'Fixture delivery failure');
++            else { Notification.shown.push(this); this.emit('show'); }
++          }
++          close() { this.emit('close'); }
++        }
++      ` }));
++    }}],
++  });
++  function load() {
++    const compiled = new Module(path.join(root, 'renewals-test.cjs'), module);
++    compiled.filename = path.join(root, 'renewals-test.cjs');
++    compiled.paths = module.paths;
++    compiled._compile(result.outputFiles[0].text, compiled.filename);
++    compiled.exports.initDatabase();
++    return compiled.exports;
++  }
++  const api = load();
++  const { renewalDaysRemaining: days, needsRenewal, createServiceSchema, ServiceRepository: repo } = api;
++  for (const tz of ['Asia/Aden', 'America/Los_Angeles', 'Pacific/Kiritimati']) {
++    process.env.TZ = tz;
++    const localNow = new Date(2026, 9, 1, 23, 59);
++    assert.equal(days('2026-10-01', localNow), 0);
++    assert.equal(api.formatDate('2026-10-01', 'en'), 'Oct 1, 2026');
++    assert.equal(days('2026-10-16', localNow), 15);
++    assert.equal(days('2026-10-17', localNow), 16);
++    assert.equal(days('2026-09-30', localNow), -1);
++    assert.equal(days('2026-10-16T00:00:00.000Z', localNow), 15);
++  }
++  process.env.TZ = 'America/New_York';
++  assert.equal(days('2026-03-09', new Date(2026, 2, 7, 23)), 2); // DST starts
++  assert.equal(days('2026-11-02', new Date(2026, 9, 31, 23)), 2); // DST ends
++  process.env.TZ = 'Asia/Aden';
++  const today = new Date(2026, 9, 1, 12);
++  for (const value of ['', 'broken', '2026-02-30', '2026-13-01']) assert.equal(days(value, today), null);
++  assert.ok(needsRenewal({ status: 'active', renewalDate: '2026-10-16' }, today));
++  assert.ok(needsRenewal({ status: 'expired', renewalDate: '2026-09-30' }, today));
++  assert.ok(!needsRenewal({ status: 'cancelled', renewalDate: '2026-10-01' }, today));
++  assert.ok(!needsRenewal({ status: 'active', renewalDate: '2026-10-17' }, today));
++  assert.ok(!needsRenewal({ status: 'active', renewalDate: null }, today));
++  const input = { projectId: null, serviceName: 'Fixture', cost: 1, billingCycle: 'daily' };
++  for (const billingCycle of ['daily', 'monthly', 'yearly', 'other', 'one_time', 'free']) {
++    assert.ok(createServiceSchema.safeParse({ ...input, billingCycle, renewalDate: '2028-02-29' }).success);
++  }
++  assert.ok(!createServiceSchema.safeParse({ ...input, renewalDate: '2026-02-29' }).success);
++  assert.ok(!createServiceSchema.safeParse({ ...input, billingCycle: 'invalid' }).success);
++  assert.ok(api.updateServiceSchema.safeParse({ id: 1, renewalDate: '' }).success);
++
++  const create = (name, renewalDate, extra = {}) => repo.create({ ...input, serviceName: name, renewalDate, ...extra });
++  const due = await create('Within 15', '2026-10-16');
++  const dueToday = await create('Today', '2026-10-01', { billingCycle: 'other' });
++  await create('Overdue', '2026-09-30', { status: 'expired' });
++  await create('Cancelled', '2026-10-01', { status: 'cancelled' });
++  await create('Later', '2026-10-17');
++  await create('No date', '');
++  assert.equal((await repo.getById(due.id)).billingCycle, 'daily');
++  assert.equal((await api.ServiceRenewalRepository.getDue(today)).length, 3);
++  const expenses = await repo.calculateExpenses();
++  assert.deepEqual(expenses, { monthly: 91.25, yearly: 1095 });
++
++  const check = async (service, date = today) => {
++    await service.check(date);
++    await new Promise(setImmediate); // Flush persisted show-event handlers.
++  };
++  await Promise.all([check(api.ServiceRenewalService), check(api.ServiceRenewalService)]);
++  assert.equal(api.Notification.shown.length, 3);
++  assert.ok(api.Notification.shown.some(n => n.options.body.includes('متبقي 15 يوم')));
++  assert.ok(api.Notification.shown.some(n => n.options.body.includes('مستحق اليوم')));
++  assert.ok(api.Notification.shown.some(n => n.options.body.includes('متأخر منذ 1 يوم')));
++  api.Notification.shown.forEach(n => n.close());
++  await check(api.ServiceRenewalService);
++  assert.equal(api.Notification.shown.length, 3);
++
++  const restarted = load();
++  await check(restarted.ServiceRenewalService);
++  assert.equal(restarted.Notification.shown.length, 0, 'Restart must not duplicate delivered reminders');
++  await repo.update({ id: due.id, renewalDate: '2026-10-15' });
++  await check(restarted.ServiceRenewalService);
++  assert.equal(restarted.Notification.shown.length, 1, 'New renewal date permits a reminder');
++  await check(restarted.ServiceRenewalService, new Date(2026, 9, 2, 12));
++  assert.equal(restarted.Notification.shown.length, 5, 'Next day includes newly eligible 15-day boundary');
++  await repo.update({ id: due.id, status: 'cancelled' });
++  await repo.update({ id: dueToday.id, renewalDate: '' });
++  assert.equal((await api.ServiceRenewalRepository.getDue(today)).length, 1);
++
++  const failed = await create('Retry delivery', '2026-10-01');
++  restarted.Notification.fail = true;
++  const originalError = console.error;
++  console.error = () => {};
++  try { await check(restarted.ServiceRenewalService); }
++  finally { console.error = originalError; }
++  let reminders = await api.getDb().select().from(api.serviceRenewalReminders);
++  assert.ok(!reminders.some(r => r.serviceId === failed.id), 'Failed delivery must not be recorded');
++  restarted.Notification.fail = false;
++  await check(restarted.ServiceRenewalService);
++  reminders = await api.getDb().select().from(api.serviceRenewalReminders);
++  assert.ok(reminders.some(r => r.serviceId === failed.id));
++  await repo.delete(failed.id);
++  reminders = await api.getDb().select().from(api.serviceRenewalReminders);
++  assert.ok(!reminders.some(r => r.serviceId === failed.id), 'Deleting a service removes its reminder record');
++
++  restarted.Notification.supported = false;
++  const beforeUnsupported = restarted.Notification.shown.length;
++  await check(restarted.ServiceRenewalService, new Date(2026, 9, 3));
++  assert.equal(restarted.Notification.shown.length, beforeUnsupported);
++  let intervalCallback;
++  let cleared = false;
++  const originalSetInterval = global.setInterval;
++  const originalClearInterval = global.clearInterval;
++  global.setInterval = (callback, delay) => { assert.equal(delay, 60_000); intervalCallback = callback; return { unref() {} }; };
++  global.clearInterval = () => { cleared = true; };
++  try {
++    restarted.ServiceRenewalService.start(() => {});
++    restarted.ServiceRenewalService.start(() => {});
++    assert.equal(restarted.powerMonitor.listenerCount('resume'), 1);
++    assert.equal(typeof intervalCallback, 'function');
++    restarted.powerMonitor.emit('resume');
++    intervalCallback();
++    restarted.ServiceRenewalService.stop();
++    assert.ok(cleared);
++    assert.equal(restarted.powerMonitor.listenerCount('resume'), 0);
++  } finally {
++    global.setInterval = originalSetInterval;
++    global.clearInterval = originalClearInterval;
++  }
++  api.ServiceRenewalService.stop();
++  console.log('PASS renewal boundaries, timezones/DST, validation, storage, daily plans, notification delivery/retry, restart deduplication, cancellation, deletion and lifecycle.');
++}
++main().catch(error => { console.error(error); process.exitCode = 1; });
+diff --git a/SERVICE_RENEWALS_CHANGES.md b/SERVICE_RENEWALS_CHANGES.md
+new file mode 100644
+--- /dev/null
++++ b/SERVICE_RENEWALS_CHANGES.md
+@@ -0,0 +1,40 @@
++# تعديلات تجديد الخدمات
++
++ملف `service-renewals.diff` يحتوي تغييرات هذه المهمة فقط، مقارنة بنسخة الملفات عند بدء العمل، بما فيها الملفات الجديدة. لا يشمل تعديلات محرر الملاحظات أو بقية التعديلات السابقة والمتزامنة.
++
++## السلوك
++
++- استكمال خيارات دورة الفوترة الموجودة بإضافة «يومية» و«أخرى»، مع الإبقاء على الشهرية والسنوية والدفعة الواحدة والمجانية.
++- استخدام تاريخ التجديد القادم الموجود، والتحقق من صحة التاريخ. يمكن تركه فارغًا للخدمات بلا موعد انتهاء؛ عندها لا تظهر تذكيرات.
++- فحص الخدمات عند بدء التطبيق، ثم كل دقيقة، وعند استيقاظ الجهاز، وبعد إضافة خدمة أو تعديلها أو حذفها.
++- إشعار نظام للخدمات المتبقي على تاريخها ١٥ يومًا أو أقل، بما فيها المستحقة اليوم والمتأخرة. الخدمات الملغاة مستثناة. لا يتم تغيير حالة الخدمة أو موعدها تلقائيًا.
++- إشعار واحد لكل خدمة وموعد تجديد في اليوم المحلي، مع حفظ سجل التسليم في SQLite حتى لا يتكرر بعد إعادة التشغيل. تغيير الموعد يسمح بتنبيه جديد. فشل الإرسال لا يُسجل كتسليم ناجح.
++- نص الإشعار يوضح اسم الخدمة والتاريخ والمدة المتبقية أو المتأخرة، ويطلب التجديد وتحديث التاريخ. لغة الإشعار عربية إذا كانت لغة النظام عربية، وإنجليزية خلاف ذلك. النقر عليه يُظهر نافذة التطبيق.
++- بادج في الشريط الجانبي، وعدّاد قابل للتصفية في قائمة الخدمات العامة، وبادجات في خدمات المشروع والتطبيق. تتحدث حسابات الأيام كل دقيقة وعند استعادة التركيز.
++- إضافة زر تعديل في القائمة العامة لتحديث الموعد بعد التجديد، وتوحيد نافذة التجديد في لوحة المعلومات إلى ١٥ يومًا.
++- احتساب التكلفة اليومية ضمن تقدير المصروف السنوي على أساس ٣٦٥ يومًا، والشهري بمتوسط السنوي ÷ ١٢. دورة «أخرى» لا تدخل في التقدير الشهري أو السنوي لأن مدتها غير محددة.
++- حساب الأيام وعرض التواريخ ذات اليوم فقط بالتوقيت المحلي، بما يشمل اختلاف التوقيت الصيفي.
++
++الفحص يعمل طوال بقاء عملية التطبيق قيد التشغيل، ولا يعمل بعد الخروج الكامل منه. ظهور الإشعارات الفعلي يخضع لإعدادات إشعارات النظام. استخدم التنفيذ واجهة [Electron Notification](https://www.electronjs.org/docs/latest/api/notification).
++
++## التحقق
++
++```sh
++npm run build
++npm run verify
++ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron scripts/verify-service-renewals.cjs
++```
++
++اختبار التجديد يستخدم قاعدة بيانات مؤقتة وإشعارات وهمية، ويغطي حدود ١٥ و١٦ يومًا، اليوم الحالي، التأخير، الإلغاء، التاريخ الفارغ وغير الصحيح، المناطق الزمنية والتوقيت الصيفي، حفظ البيانات، منع التكرار بعد إعادة التشغيل، فشل التسليم وإعادة المحاولة، وحذف الخدمة وإيقاف الفحص. لم يُختبر ظهور إشعار فعلي بصريًا على سطح المكتب.
++
++## مراجعة التعديلات أو التراجع عنها
++
++من مجلد المشروع:
++
++```sh
++git apply --stat service-renewals.diff
++git apply --reverse --check service-renewals.diff
++git apply --reverse service-renewals.diff
++```
++
++أمر `--check` يفحص قابلية التراجع دون تغيير الملفات. لا تستخدم `--reverse` إن فشل الفحص بسبب تعديلات لاحقة؛ راجع التعارض أولًا. التراجع يعيد كود هذه المهمة فقط، ولا يعيد قاعدة بيانات المستخدم. إذا حفظت خدمات بخطة «يومية» أو «أخرى» ثم أردت تشغيل النسخة القديمة، غيّر خياراتها من واجهة التطبيق إلى خيار تدعمه النسخة القديمة قبل التراجع. جدول سجل التنبيهات الإضافي يمكن تركه؛ النسخة القديمة لا تستخدمه.

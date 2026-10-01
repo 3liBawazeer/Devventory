@@ -14,7 +14,7 @@ export const servicesList = sqliteTable('services_list', {
   cost: real('cost').notNull().default(0.0),
   currency: text('currency').notNull().default('USD'),
   billingCycle: text('billing_cycle', {
-    enum: ['monthly', 'yearly', 'one_time', 'free'],
+    enum: ['daily', 'monthly', 'yearly', 'other', 'one_time', 'free'],
   })
     .notNull()
     .default('monthly'),
@@ -43,3 +43,10 @@ export const serviceApps = sqliteTable(
     pk: primaryKey({ columns: [table.serviceId, table.appId] }),
   })
 );
+
+// One persisted reminder per service; changing the renewal date permits a new reminder.
+export const serviceRenewalReminders = sqliteTable('service_renewal_reminders', {
+  serviceId: integer('service_id').primaryKey().references(() => servicesList.id, { onDelete: 'cascade' }),
+  renewalDate: text('renewal_date').notNull(),
+  notifiedOn: text('notified_on').notNull(),
+});

@@ -241,6 +241,12 @@ function createTablesIfNotExist(sqlite: Database.Database) {
 
   migrateGeneralItems(sqlite);
 
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS service_renewal_reminders (
+    service_id INTEGER PRIMARY KEY REFERENCES services_list(id) ON DELETE CASCADE,
+    renewal_date TEXT NOT NULL,
+    notified_on TEXT NOT NULL
+  );`);
+
   const issueColumns = sqlite.pragma('table_info(issues)') as { name: string }[];
   if (!issueColumns.some((column) => column.name === 'note_id')) {
     sqlite.exec('ALTER TABLE issues ADD COLUMN note_id INTEGER REFERENCES notes(id) ON DELETE SET NULL');

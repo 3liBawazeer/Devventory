@@ -278,7 +278,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="text-end shrink-0">
                         <p className="text-xs font-bold text-emerald-500">{formatCurrency(item.cost, item.currency, language)}</p>
                         <p className="text-[10px] text-muted-foreground">
-                          {t.common.daysRemaining.replace('{days}', String(item.daysRemaining))}
+                          {item.daysRemaining < 0 ? t.common.daysOverdue.replace('{days}', String(Math.abs(item.daysRemaining))) : item.daysRemaining === 0 ? t.common.today : t.common.daysRemaining.replace('{days}', String(item.daysRemaining))}
                         </p>
                       </div>
                     </div>
