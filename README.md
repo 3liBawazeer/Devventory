@@ -396,4 +396,4 @@ layer boundaries, run the relevant checks, and describe how you verified the cha
 
 Devventory is licensed under MIT, as declared in `package.json`.
 
-Copyright © 2024 3li Bawazir.
+Copyright © 2026 3li Bawazir.
