@@ -14,7 +14,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: 'Devventory — مشاريعي',
+    default: 'Devventory',
     template: '%s | Devventory',
   },
   applicationName: 'Devventory',
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     title: 'Devventory',
   },
   openGraph: {
-    title: 'Devventory — مشاريعي',
+    title: 'Devventory',
     description: 'مركز قيادة المشاريع التقنية وإدارة التطبيقات والمهام والملاحظات والخدمات',
     siteName: 'Devventory',
     type: 'website',

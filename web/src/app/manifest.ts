@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Devventory — مشاريعي',
+    name: 'Devventory',
     short_name: 'Devventory',
     description: 'مركز قيادة المشاريع التقنية وإدارة التطبيقات والمهام والملاحظات والخدمات',
     start_url: '/',

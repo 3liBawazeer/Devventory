@@ -59,6 +59,7 @@ import {
   Columns3,
   Clock3,
   Hash,
+  MoreVertical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -127,7 +128,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onSwitchProject,
   onTabChange,
 }) => {
-  const { isRTL, language, t } = useLanguage();
+  const { isRTL, dir, language, t } = useLanguage();
   const renewalNow = useRenewalClock();
   const [project, setProject] = useState<any>(null);
   const [allProjects, setAllProjects] = useState<Project[]>([]);
@@ -141,6 +142,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [isLoading, setIsLoading] = useState(true);
   const [copiedPath, setCopiedPath] = useState(false);
+  const [showMobileDetails, setShowMobileDetails] = useState(false);
 
   const [selectedAppId, setSelectedAppId] = useState<number | null>(initialAppId);
   const [itemScope, setItemScope] = useState<AppScopeFilter>('all');
@@ -532,6 +534,164 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   return (
     <div className="page-shell">
       {!selectedApp && <>
+      {/* Mobile Compact Project Header */}
+      <div className="md:hidden space-y-2.5">
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-base font-bold text-foreground leading-snug break-words flex-1 min-w-0">
+              {project.name}
+            </h1>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 shrink-0 text-muted-foreground"
+              onClick={() => onOpenEditProjectModal(project)}
+              title={t.projects.editProject}
+            >
+              <Edit className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-[10px] font-medium whitespace-nowrap">
+              <span className={`h-1.5 w-1.5 rounded-full ${statusColor(project.status)}`} />
+              {statusLabel(project.status)}
+            </span>
+            <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-[10px] text-muted-foreground whitespace-nowrap">
+              {t.common.priority}: {getPriorityLabel(project.priority, isRTL)}
+            </span>
+            <DropdownMenu dir={dir}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-foreground ms-auto"
+                >
+                  <span className="truncate max-w-[100px]">{t.projects.switchProject}</span>
+                  <ChevronDown className="h-3 w-3 opacity-70" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {allProjects.map((p) => (
+                  <DropdownMenuItem
+                    key={p.id}
+                    onClick={() => onSwitchProject && onSwitchProject(p.id)}
+                    className={`flex items-center justify-between text-xs cursor-pointer ${p.id === projectId ? 'bg-secondary font-bold text-primary' : ''}`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <span className={`h-2 w-2 rounded-full shrink-0 ${statusColor(p.status)}`} />
+                      <span className="truncate">{p.name}</span>
+                    </div>
+                    {p.id === projectId && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {/* Mobile Quick Actions + Collapsible Project Details */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Button
+            onClick={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
+            size="sm"
+            className="h-8 px-2.5 text-xs font-semibold gap-1 rounded-lg"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t.projects.addTask}</span>
+          </Button>
+
+          <DropdownMenu dir={dir}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs gap-1 rounded-lg">
+                <Plus className="h-3.5 w-3.5" />
+                <span>{isRTL ? 'إضافة أخرى' : 'Add'}</span>
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuItem onClick={() => { setAppToEdit(null); setIsNewAppModalOpen(true); }} className="text-xs gap-2 cursor-pointer">
+                <Code className="h-3.5 w-3.5" />
+                <span>{t.projects.addApp}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)} className="text-xs gap-2 cursor-pointer">
+                <Server className="h-3.5 w-3.5" />
+                <span>{t.projects.addService}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)} className="text-xs gap-2 cursor-pointer">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>{t.projects.reportIssue}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)} className="text-xs gap-2 cursor-pointer">
+                <FileText className="h-3.5 w-3.5" />
+                <span>{t.projects.addNote}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowMobileDetails((v) => !v)}
+            className="h-8 px-2 text-[11px] text-muted-foreground ms-auto gap-1"
+          >
+            <span>{isRTL ? 'التفاصيل' : 'Details'}</span>
+            <ChevronDown className={`h-3 w-3 transition-transform ${showMobileDetails ? 'rotate-180' : ''}`} />
+          </Button>
+        </div>
+
+        {/* Collapsible Mobile Project Info Card */}
+        {showMobileDetails && (
+          <Card className="border-border/70">
+            <CardContent className="p-3 space-y-2.5 text-xs">
+              {(project.liveUrl || project.stagingUrl) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {project.liveUrl && (
+                    <Button variant="outline" size="sm" onClick={() => openExternal(project.liveUrl)} className="h-7 gap-1 text-[11px]">
+                      <Globe className="h-3 w-3 text-emerald-500" />
+                      <span>{t.apps.actions.openLiveUrl}</span>
+                    </Button>
+                  )}
+                  {project.stagingUrl && (
+                    <Button variant="outline" size="sm" onClick={() => openExternal(project.stagingUrl)} className="h-7 gap-1 text-[11px]">
+                      <Server className="h-3 w-3 text-amber-500" />
+                      <span>{t.apps.actions.openStagingUrl}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              <div className="p-2 rounded-lg bg-secondary/40 border border-border/60 space-y-1.5">
+                <div className="text-[10px] text-muted-foreground">{t.projects.projectRootFolder}</div>
+                <div dir="ltr" className="font-mono text-[11px] text-foreground break-all text-start">
+                  {project.folderPath || t.projects.noRootFolder}
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  {project.folderPath && (
+                    <button type="button" onClick={handleCopyPath} className="h-6 px-2 rounded bg-background/70 text-[10px] flex items-center gap-1">
+                      {copiedPath ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                      <span>{copiedPath ? t.common.copied : t.common.copyPath}</span>
+                    </button>
+                  )}
+                  <button type="button" onClick={handleLinkOrChangeFolder} className="h-6 px-2 rounded bg-background/70 text-[10px]">
+                    {project.folderPath ? t.projects.changeFolder : t.projects.linkFolder}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary/40 border border-border/50 px-2.5 py-2 text-[11px]">
+                <CreditCard className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <span className="text-muted-foreground">{t.projects.allServicesTotal}</span>
+                <span className="font-bold font-mono text-foreground">{formatCurrency(monthlyTotal)} {t.projects.monthShort}</span>
+                <span className="text-border">•</span>
+                <span className="font-semibold font-mono text-foreground/80">{formatCurrency(yearlyTotal)} {t.projects.yearShort}</span>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* Desktop Project Header */}
+      <div className="hidden md:block space-y-4">
       <PageHeader title={project.name}
         description={project.description || (isRTL ? 'تطبيقات المشروع ومهامه ومشاكله وملاحظاته وخدماته.' : 'Manage this project and its application items.')}
         breadcrumbs={[
@@ -539,10 +699,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           { label: project.name, onClick: () => handleTabChange('apps') },
           { label: tabs.find((tab) => tab.id === activeTab)?.label || t.apps.title },
         ]}
-        metadata={<><Badge variant="secondary">{isRTL ? 'مشروع' : 'Project'}</Badge><Badge variant="outline">{statusLabel(project.status)}</Badge></>}>
-          <Button variant="outline" size="sm" onClick={() => onOpenEditProjectModal(project)}>
-            <Edit className="h-4 w-4" />
-            {t.projects.editProject}
+        metadata={
+          <>
+            <Badge variant="secondary" className="text-[10px]">{statusLabel(project.status)}</Badge>
+            <Badge variant="outline" className="text-[10px]">{t.common.priority}: {getPriorityLabel(project.priority, isRTL)}</Badge>
+          </>
+        }>
+          <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => onOpenEditProjectModal(project)}>
+            <Edit className="h-3.5 w-3.5" />
+            <span>{isRTL ? 'تعديل' : t.projects.editProject}</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -550,9 +715,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 variant="outline"
                 size="sm"
                 type="button"
+                className="h-8 px-2.5 text-xs"
               >
                 <span className={`h-2 w-2 rounded-full ${statusColor(project.status)}`} />
-                <span>{t.projects.switchProject}</span>
+                <span className="truncate max-w-[110px] sm:max-w-none">{t.projects.switchProject}</span>
                 <ChevronDown className="h-3 w-3 text-muted-foreground group-hover:text-foreground transition-colors" />
               </Button>
             </DropdownMenuTrigger>
@@ -576,12 +742,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-        <Badge variant="outline">{t.common.priority}: {getPriorityLabel(project.priority, isRTL)}</Badge>
       </PageHeader>
 
       {/* Project Overview Card Header */}
       <Card className="border-border/70 shadow-xs">
-        <CardContent className="p-5 space-y-4">
+        <CardContent className="p-3 sm:p-5 space-y-3 sm:space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             {/* External Links & Folder Actions */}
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -636,22 +801,22 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           )}
 
           {/* Project Root Folder Bar */}
-          <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-secondary/40 border border-border/60 text-[11px]">
-            <div className="flex items-center gap-2 min-w-0">
-              <Folder className="h-4 w-4 text-muted-foreground shrink-0" />
-              <div className="min-w-0">
-                <span className="text-[10px] text-muted-foreground ml-1">{t.projects.projectRootFolder}:</span>
-                <span className="font-mono text-foreground font-medium truncate text-start">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg bg-secondary/40 border border-border/60 text-[11px]">
+            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+              <Folder className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] text-muted-foreground me-1">{t.projects.projectRootFolder}:</span>
+                <span dir="ltr" className="font-mono text-foreground font-medium break-all text-start inline-block max-w-full">
                   {project.folderPath || t.projects.noRootFolder}
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
               {project.folderPath && (
                 <button
                   type="button"
                   onClick={handleCopyPath}
-                  className="h-6 px-2 rounded hover:bg-card text-muted-foreground hover:text-foreground text-[10px] flex items-center gap-1 font-mono transition-colors"
+                  className="h-6 px-2 rounded bg-background/60 hover:bg-card text-muted-foreground hover:text-foreground text-[10px] flex items-center gap-1 transition-colors"
                   title={t.common.copyPath}
                 >
                   {copiedPath ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
@@ -661,7 +826,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               <button
                 type="button"
                 onClick={handleLinkOrChangeFolder}
-                className="h-6 px-2 rounded hover:bg-card text-muted-foreground hover:text-foreground text-[10px] font-medium transition-colors"
+                className="h-6 px-2 rounded bg-background/60 hover:bg-card text-muted-foreground hover:text-foreground text-[10px] font-medium transition-colors"
               >
                 {project.folderPath ? t.projects.changeFolder : t.projects.linkFolder}
               </button>
@@ -684,8 +849,63 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           )}
 
           {/* Action Row & Cost Summary */}
-          <div className="pt-3 border-t border-border/40 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="pt-2.5 sm:pt-3 border-t border-border/40 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            {/* Mobile Compact Actions: Primary Task + Single "+ إضافة" Menu */}
+            <div className="flex md:hidden items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  onClick={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
+                  size="sm"
+                  className="h-8 px-3 text-xs font-semibold gap-1 rounded-lg"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t.projects.addTask}</span>
+                </Button>
+
+                <DropdownMenu dir={dir}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs gap-1 rounded-lg">
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{isRTL ? 'إضافة أخرى' : 'More'}</span>
+                      <ChevronDown className="h-3 w-3 opacity-70" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-44">
+                    <DropdownMenuItem
+                      onClick={() => { setAppToEdit(null); setIsNewAppModalOpen(true); }}
+                      className="text-xs gap-2 cursor-pointer"
+                    >
+                      <Code className="h-3.5 w-3.5" />
+                      <span>{t.projects.addApp}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)}
+                      className="text-xs gap-2 cursor-pointer"
+                    >
+                      <Server className="h-3.5 w-3.5" />
+                      <span>{t.projects.addService}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => creationAppId !== null ? setCreateForApp('issues') : onOpenIssueModalForProject(projectId)}
+                      className="text-xs gap-2 cursor-pointer"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      <span>{t.projects.reportIssue}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => onOpenNoteModalForProject(projectId, creationAppId, selectedAppId)}
+                      className="text-xs gap-2 cursor-pointer"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>{t.projects.addNote}</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+
+            {/* Desktop Full Actions */}
+            <div className="hidden md:flex flex-wrap items-center gap-2">
               <Button
                 onClick={() => creationAppId !== null ? setCreateForApp('tasks') : onOpenTaskModalForProject(projectId)}
                 size="sm"
@@ -735,18 +955,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </Button>
             </div>
 
-            <div className="text-xs text-muted-foreground flex items-center gap-2 bg-secondary/40 px-3 py-1.5 rounded-lg border border-border/50 font-mono">
+            <div className="text-[11px] sm:text-xs text-muted-foreground flex flex-wrap items-center gap-1.5 sm:gap-2 bg-secondary/40 px-2.5 sm:px-3 py-1.5 rounded-lg border border-border/50">
               <CreditCard className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
-              <span className="text-muted-foreground">{t.projects.allServicesTotal}</span>
-              <span className="font-semibold text-foreground font-mono">{formatCurrency(monthlyTotal)}</span>
-              <span className="text-muted-foreground/60 text-[10px]">{t.projects.monthShort}</span>
-              <span className="text-border mx-0.5">•</span>
-              <span className="font-semibold text-foreground/80 font-mono">{formatCurrency(yearlyTotal)}</span>
-              <span className="text-muted-foreground/60 text-[10px]">{t.projects.yearShort}</span>
+              <span className="text-muted-foreground whitespace-nowrap">{t.projects.allServicesTotal}</span>
+              <span className="font-semibold text-foreground font-mono whitespace-nowrap">{formatCurrency(monthlyTotal)} {t.projects.monthShort}</span>
+              <span className="text-border">•</span>
+              <span className="font-semibold text-foreground/80 font-mono whitespace-nowrap">{formatCurrency(yearlyTotal)} {t.projects.yearShort}</span>
             </div>
           </div>
         </CardContent>
       </Card>
+      </div>
 
       {/* Segmented Tabs Navigation & Scope Filter */}
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-5 border-b border-border/60 pb-3">
@@ -845,7 +1064,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {activeTab === 'apps' && (
         <div className="space-y-4 animate-in fade-in-0 duration-150">
           {/* Top Info Banner */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-secondary/30 border border-border/70 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-secondary/30 border border-border/70 text-xs">
             <div className="flex items-center gap-2.5 text-foreground">
               <Code className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">
@@ -931,30 +1150,61 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
                         {/* Actions */}
                         <div className="flex items-center gap-1 shrink-0">
-                          <Button variant="outline" size="sm" onClick={() => { setSelectedAppId(app.id); setActiveTab('tasks'); }}>
+                          <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => { setSelectedAppId(app.id); setActiveTab('tasks'); }}>
                             {t.apps.actions.appDetails}
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                            onClick={() => {
-                              setAppToEdit(app);
-                              setIsNewAppModalOpen(true);
-                            }}
-                            title={t.apps.editApp}
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => handleDeleteApp(app.id)}
-                            title={t.common.delete}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          <div className="md:hidden">
+                            <DropdownMenu dir={dir}>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                                  aria-label={isRTL ? 'خيارات التطبيق' : 'App actions'}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-36">
+                                <DropdownMenuItem
+                                  onClick={() => { setAppToEdit(app); setIsNewAppModalOpen(true); }}
+                                  className="text-xs gap-2 cursor-pointer"
+                                >
+                                  <Edit className="h-3.5 w-3.5" />
+                                  <span>{t.apps.editApp}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => handleDeleteApp(app.id)}
+                                  className="text-xs gap-2 text-destructive focus:text-destructive cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span>{t.common.delete}</span>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                          <div className="hidden md:flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                              onClick={() => {
+                                setAppToEdit(app);
+                                setIsNewAppModalOpen(true);
+                              }}
+                              title={t.apps.editApp}
+                            >
+                              <Edit className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => handleDeleteApp(app.id)}
+                              title={t.common.delete}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </div>
                       </div>
 
@@ -986,7 +1236,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         <div className="space-y-4 animate-in fade-in-0 duration-150">
           {!selectedApp && <>
           {/* Top Info Banner */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-secondary/30 border border-border/60 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-lg bg-secondary/30 border border-border/60 text-xs">
             <div className="flex items-center gap-2 text-muted-foreground">
               <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span>
@@ -1020,9 +1270,109 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               onAction={() => creationAppId !== null ? setCreateForApp('services') : onOpenServiceModalForProject(projectId)}
             />
           ) : (
-            <Card>
-              <CardContent className="p-0 overflow-x-auto">
-                <table className="data-table w-full text-start text-xs">
+            <>
+              {/* Mobile Service Cards */}
+              <div className="grid grid-cols-1 gap-2.5 md:hidden">
+                {services.map((s) => (
+                  <Card
+                    key={s.id}
+                    onClick={() => {
+                      setSelectedService(s);
+                      setIsDetailsModalOpen(true);
+                    }}
+                    className="cursor-pointer transition-colors hover:border-primary/40"
+                  >
+                    <CardContent className="p-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 flex items-center gap-2">
+                          <span
+                            className={`h-2 w-2 rounded-full shrink-0 ${s.status === 'active'
+                              ? 'bg-emerald-500'
+                              : s.status === 'expired'
+                                ? 'bg-rose-500'
+                                : 'bg-muted-foreground'
+                              }`}
+                          />
+                          <h4 className="text-[13px] font-bold text-foreground truncate">{s.serviceName}</h4>
+                        </div>
+                        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenu dir={dir}>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                className="h-7 w-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                                aria-label={isRTL ? 'خيارات الخدمة' : 'Service actions'}
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-40">
+                              <DropdownMenuItem
+                                onClick={() => { setSelectedService(s); setIsDetailsModalOpen(true); }}
+                                className="text-xs gap-2 cursor-pointer"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                <span>{t.common.details}</span>
+                              </DropdownMenuItem>
+                              {s.dashboardUrl && (
+                                <DropdownMenuItem
+                                  onClick={() => systemGateway.openExternal(s.dashboardUrl!)}
+                                  className="text-xs gap-2 cursor-pointer"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  <span>{isRTL ? 'لوحة التحكم' : 'Dashboard'}</span>
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                onClick={() => { setServiceToEdit(s); setIsEditServiceModalOpen(true); }}
+                                className="text-xs gap-2 cursor-pointer"
+                              >
+                                <Edit className="h-3.5 w-3.5" />
+                                <span>{t.services.editService}</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleDeleteService(s.id)}
+                                className="text-xs gap-2 text-destructive focus:text-destructive cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>{t.common.delete}</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span className="font-bold text-foreground font-mono bg-secondary px-1.5 py-[1px] rounded">
+                          {formatCurrency(s.cost, s.currency)}/{billingCycleLabel(s.billingCycle, isRTL)}
+                        </span>
+                        {s.provider && (
+                          <span className="rounded bg-secondary/70 px-1.5 py-[1px] text-muted-foreground font-mono">
+                            {s.provider}
+                          </span>
+                        )}
+                        {s.linkedApps && s.linkedApps.length > 0 ? (
+                          s.linkedApps.map((a) => (
+                            <span key={a.id} className="px-1.5 py-[1px] rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
+                              {a.name}
+                            </span>
+                          ))
+                        ) : s.appName ? (
+                          <span className="px-1.5 py-[1px] rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
+                            {s.appName}
+                          </span>
+                        ) : null}
+                        <ServiceRenewalBadge service={s} now={renewalNow} />
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+
+              {/* Desktop Service Table */}
+              <Card className="hidden md:block">
+                <CardContent className="p-0 overflow-x-auto">
+                  <table className="data-table w-full text-start text-xs">
                   <thead>
                     <tr className="text-muted-foreground border-b border-border/40">
                       <th className="py-2.5 px-4 font-medium text-[11px] text-start">{t.services.table.serviceAndProvider}</th>
@@ -1180,6 +1530,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 </table>
               </CardContent>
             </Card>
+            </>
           )}
         </div>
       )}
@@ -1504,9 +1855,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-[10px] text-muted-foreground font-mono">
-                            {formatRelativeTime(issue.createdAt)}
+                        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+                          <span className="hidden sm:inline text-[10px] text-muted-foreground font-mono">
+                            {formatRelativeTime(issue.createdAt, isRTL ? 'ar' : 'en')}
                           </span>
                           <Button variant="ghost" size="icon" className={`h-7 w-7 ${issue.noteId ? 'text-primary' : 'text-muted-foreground'}`} onClick={() => setLinkingIssue(issue)} title={isRTL ? 'ربط بملاحظة' : 'Link to note'} aria-label={isRTL ? 'ربط بملاحظة' : 'Link to note'}><FileText className="h-3.5 w-3.5" /></Button>
                           {apps.length > 0 && (

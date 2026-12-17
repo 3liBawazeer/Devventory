@@ -59,6 +59,7 @@ import {
   Settings2,
   Sparkles,
   AlertTriangle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Note, NoteType } from '@/shared/features/notes/note.types';
 import { Task } from '@/shared/features/tasks/task.types';
@@ -412,6 +413,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   // AI modal state
   const [isAiExtractOpen, setIsAiExtractOpen] = useState(false);
   const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
+  const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   // Lightbox modal state
   const [activeLightboxImg, setActiveLightboxImg] = useState<{ url: string; title: string } | null>(null);
@@ -708,6 +711,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
     // Apply gentle highlight to the selected text so it stands out
     editor.chain().focus().setHighlight().run();
+    setMobileSheetOpen(true);
 
     // Focus the task title input in the sidebar
     setTimeout(() => {
@@ -1118,9 +1122,262 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
   const addingItem = sidebarTab === 'tasks' ? isAddingTask : isAddingIssue;
   const isSaveDisabled = isSaving || isAddingTask || isAddingIssue || (!hasUnsavedChanges && !!currentNote) || !title.trim();
 
+  const sidebarPanelContent = (
+    <>
+      <Tabs value={sidebarTab} onValueChange={(value) => setSidebarTab(value as 'tasks' | 'issues')} dir={dir} className="flex flex-col">
+        <TabsList className="mx-3 mt-3 grid grid-cols-2" aria-label={isRTL ? 'عناصر الملاحظة' : 'Note items'}>
+          <TabsTrigger value="tasks" className="gap-1.5"><ListTodo className="h-3.5 w-3.5" />{isRTL ? 'المهام' : 'Tasks'}<span className="text-[10px]">{tasks.length}</span></TabsTrigger>
+          <TabsTrigger value="issues" className="gap-1.5"><AlertTriangle className="h-3.5 w-3.5" />{isRTL ? 'المشاكل' : 'Issues'}<span className="text-[10px]">{noteIssues.length}</span></TabsTrigger>
+        </TabsList>
+        <TabsContent value={sidebarTab} className="mt-0">
+          {sidebarError && <p role="alert" className="px-3 pt-3 text-xs text-destructive">{sidebarError}</p>}
+          {/* Tasks Header */}
+          <div className="p-3 border-b border-border/40 flex items-center justify-between bg-secondary/30">
+            <div className="flex items-center gap-2">
+              {sidebarTab === 'tasks' ? <ListTodo className="h-4 w-4 text-primary" /> : <AlertTriangle className="h-4 w-4 text-primary" />}
+              <span className="text-xs font-bold text-foreground">{sidebarTab === 'tasks' ? (isRTL ? 'مهام الملاحظة' : 'Note tasks') : (isRTL ? 'مشاكل الملاحظة' : 'Note issues')}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCleanOrphanedHighlights}
+                className="p-1 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                title={isRTL ? 'مسح تظليلات العناصر المحذوفة' : 'Clear highlights for deleted items'}
+              >
+                <Eraser className="h-3.5 w-3.5" />
+              </button>
+              <Badge variant="secondary" className="text-[10px] font-mono">
+                {sidebarCompleted}/{sidebarItems.length}
+              </Badge>
+            </div>
+          </div>
+
+          {/* Add Task Input */}
+          <form onSubmit={sidebarTab === 'tasks' ? handleAddTask : handleAddIssue} className="p-3 border-b border-border/40 space-y-2 bg-secondary/10">
+            {linkedAnchor && (
+              <div className="flex items-center justify-between gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-500 px-2 py-1 rounded text-[11px] font-mono animate-in fade-in-0 duration-150">
+                <div className="flex items-center gap-1.5 truncate">
+                  <Pin className="h-3 w-3 shrink-0" />
+                  <span className="truncate">مرتبط: "{linkedAnchor}"</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearLinkedAnchor}
+                  className="hover:text-amber-400 p-0.5 rounded transition-colors cursor-pointer"
+                  title="إلغاء الربط بالنص"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+            <div>
+              <Input
+                ref={newTaskInputRef}
+                value={draftTitle}
+                onChange={(e) => sidebarTab === 'tasks' ? setNewTaskTitle(e.target.value) : setNewIssueTitle(e.target.value)}
+                aria-label={sidebarTab === 'tasks' ? (isRTL ? 'عنوان المهمة' : 'Task title') : (isRTL ? 'عنوان المشكلة' : 'Issue title')}
+                placeholder={sidebarTab === 'tasks' ? (isRTL ? 'مهمة جديدة...' : 'New task...') : (isRTL ? 'مشكلة جديدة...' : 'New issue...')}
+                className="h-9 text-xs bg-card"
+              />
+            </div>
+            <div className="flex items-center justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={!draftTitle.trim() || addingItem || isSaving}
+                className="h-8 px-2.5 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded gap-1"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{sidebarTab === 'tasks' ? (isRTL ? 'إضافة مهمة' : 'Add task') : (isRTL ? 'إضافة مشكلة' : 'Add issue')}</span>
+              </Button>
+            </div>
+          </form>
+
+          {/* Tasks List */}
+          <div className="p-2 space-y-1 divide-y divide-border/30">
+            {sidebarItems.length === 0 ? (
+              <div className="py-10 text-center text-muted-foreground text-[11px] space-y-1.5">
+                {sidebarTab === 'tasks' ? <CheckSquare className="h-8 w-8 mx-auto opacity-25 text-primary" /> : <AlertTriangle className="h-8 w-8 mx-auto opacity-25 text-primary" />}
+                <p className="font-semibold">{sidebarTab === 'tasks' ? (isRTL ? 'لا توجد مهام لهذه الملاحظة' : 'No tasks for this note') : (isRTL ? 'لا توجد مشاكل لهذه الملاحظة' : 'No issues for this note')}</p>
+                <p className="text-[10px] text-muted-foreground/70">
+                  {isRTL ? 'أضف عنصرًا، أو حدّد نصًا، أو استخدم الاستخلاص.' : 'Add an item, select text, or use extraction.'}
+                </p>
+              </div>
+            ) : (
+              sidebarItems.map((task) => {
+                const isDone = task.status === 'done' || task.status === 'resolved' || task.status === 'closed';
+                const quoteMatch =
+                  task.description && task.description.startsWith('quote:')
+                    ? task.description.replace(/^quote:\s*/, '')
+                    : null;
+                return (
+                  <div
+                    key={task.id}
+                    className={`pt-1.5 first:pt-0 flex items-start justify-between gap-2 text-xs group transition-colors p-2 rounded-md ${
+                      isDone ? 'opacity-50' : 'hover:bg-secondary/60'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        aria-label={isRTL ? (isDone ? 'إعادة فتح العنصر' : 'إكمال العنصر') : (isDone ? 'Reopen item' : 'Complete item')}
+                        aria-pressed={isDone}
+                        onClick={() => sidebarTab === 'tasks' ? handleToggleTaskStatus(task as Task) : handleToggleIssueStatus(task as Issue)}
+                        className={`h-4 w-4 mt-0.5 shrink-0 rounded border flex items-center justify-center transition-colors ${
+                          isDone ? 'bg-primary border-primary text-white' : 'border-border hover:border-primary'
+                        }`}
+                      >
+                        {isDone && <Check className="h-3 w-3" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`font-semibold text-[11px] leading-tight break-words ${
+                            isDone ? 'line-through text-muted-foreground' : 'text-foreground'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        {quoteMatch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileSheetOpen(false);
+                              handleJumpToAnchor(quoteMatch);
+                            }}
+                            className="mt-1 flex items-center gap-1 text-[10px] text-amber-500 hover:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/20 transition-all font-mono max-w-full truncate text-right cursor-pointer group-hover:border-amber-500/40"
+                            title="انقر للقفز إلى موضع هذا النص في الملاحظة"
+                          >
+                            <CornerDownLeft className="h-2.5 w-2.5 shrink-0" />
+                            <span className="truncate">"{quoteMatch}"</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={isRTL ? 'حذف العنصر' : 'Delete item'}
+                      onClick={() => sidebarTab === 'tasks' ? handleDeleteTask(task.id) : handleDeleteIssue(task as Issue)}
+                      className="h-6 w-6 text-muted-foreground hover:text-destructive opacity-100 lg:opacity-70 lg:group-hover:opacity-100 transition-opacity shrink-0"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Attached Images Gallery Bar */}
+      {images.length > 0 && (
+        <div className="p-3 border-t border-border/40 bg-secondary/20 space-y-2">
+          <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
+            <span>الصور في هذه الملاحظة ({images.length})</span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {images.map((imgUrl, index) => (
+              <div key={index} className="relative group shrink-0">
+                <img
+                  src={imgUrl}
+                  alt="مرفق"
+                  onClick={() => setActiveLightboxImg({ url: imgUrl, title: `صورة #${index + 1}` })}
+                  className="h-12 w-12 object-cover rounded-lg border border-border/60 shadow-2xs cursor-pointer hover:opacity-80 transition-opacity"
+                  title="انقر للتكبير شاشة كاملة"
+                />
+                <button
+                  type="button"
+                  onClick={() => { setImages(images.filter((_, i) => i !== index)); setHasUnsavedChanges(true); }}
+                  className="absolute -top-1 -right-1 h-4 w-4 bg-rose-600 text-white rounded-full flex items-center justify-center opacity-100 lg:opacity-70 lg:group-hover:opacity-100 transition-opacity shadow-xs"
+                  title="حذف من المعرض"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <div dir={dir} className="note-editor h-full min-h-0 min-w-0 flex flex-col bg-background text-foreground animate-in fade-in-0 duration-200 select-none overflow-hidden">
-      <div className="shrink-0 border-b border-border bg-card px-4 py-3 md:px-6">
+    <div dir={dir} className="note-editor h-full min-h-0 min-w-0 flex flex-col bg-background text-foreground animate-in fade-in-0 duration-200 select-none overflow-hidden relative">
+      {/* Mobile Ultra-Compact Top Bar */}
+      <div className="lg:hidden shrink-0 border-b border-border bg-card px-2.5 py-2 flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onBack}
+          title={backLabel}
+          className="h-8 w-8 shrink-0 rounded-lg"
+        >
+          <ArrowRight className={`h-4 w-4 ${isRTL ? '' : 'rotate-180'}`} />
+        </Button>
+
+        {viewMode === 'edit' ? (
+          <input
+            type="text"
+            aria-label={isRTL ? 'عنوان الملاحظة' : 'Note title'}
+            value={title}
+            onChange={(event) => { setTitle(event.target.value); setHasUnsavedChanges(true); }}
+            placeholder={isRTL ? 'عنوان الملاحظة...' : 'Note title...'}
+            className="flex-1 min-w-0 text-sm font-bold bg-transparent px-1.5 py-1 text-start placeholder:text-muted-foreground/50 focus:outline-none truncate"
+          />
+        ) : (
+          <span className="flex-1 min-w-0 text-sm font-bold truncate px-1">
+            {title || (isRTL ? 'ملاحظة جديدة' : 'New note')}
+          </span>
+        )}
+
+        <div className="flex items-center rounded-lg bg-muted p-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode('edit')}
+            title={isRTL ? 'كتابة' : 'Write'}
+            className={`h-7 px-2 rounded-md text-[11px] font-semibold flex items-center gap-1 ${viewMode === 'edit' ? 'bg-background text-primary shadow-2xs' : 'text-muted-foreground'}`}
+          >
+            <PenLine className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('preview')}
+            title={isRTL ? 'معاينة' : 'Preview'}
+            className={`h-7 px-2 rounded-md text-[11px] font-semibold flex items-center gap-1 ${viewMode === 'preview' ? 'bg-background text-primary shadow-2xs' : 'text-muted-foreground'}`}
+          >
+            <Eye className="h-3 w-3" />
+          </button>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => setMobileDetailsOpen(true)}
+          title={isRTL ? 'تفاصيل وأدوات الملاحظة' : 'Note details & tools'}
+          className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground"
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+        </Button>
+
+        <Button
+          type="button"
+          size="sm"
+          disabled={isSaveDisabled}
+          onClick={handleSaveNote}
+          className="h-8 px-2.5 text-xs gap-1 shrink-0"
+        >
+          {isSaving ? <span className="h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+          <span>{isRTL ? 'حفظ' : 'Save'}</span>
+        </Button>
+      </div>
+
+      {/* Desktop Header */}
+      <div className="hidden lg:block shrink-0 border-b border-border bg-card px-6 py-3">
         <PageHeader title={title || (isRTL ? 'ملاحظة جديدة' : 'New note')}
           titleContent={viewMode === 'edit' ? <input id={`${fieldId}-title`} type="text" aria-label={isRTL ? 'عنوان الملاحظة' : 'Note title'} value={title}
             onChange={(event) => { setTitle(event.target.value); setHasUnsavedChanges(true); }}
@@ -1142,7 +1399,8 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
         </PageHeader>
       </div>
 
-      <section className={`note-editor-details grid grid-cols-1 sm:grid-cols-2 ${projectId !== null ? 'lg:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_minmax(0,10rem)_auto]' : 'lg:grid-cols-[minmax(0,12rem)_minmax(0,10rem)_auto]'} gap-2.5 px-4 py-2 md:px-6 border-b border-border bg-muted/10 shrink-0`} aria-label={isRTL ? 'بيانات الملاحظة' : 'Note details'}>
+      {/* Desktop Details Strip */}
+      <section className={`note-editor-details hidden lg:grid grid-cols-1 sm:grid-cols-2 ${projectId !== null ? 'lg:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_minmax(0,10rem)_auto]' : 'lg:grid-cols-[minmax(0,12rem)_minmax(0,10rem)_auto]'} gap-2.5 px-6 py-2 border-b border-border bg-muted/10 shrink-0`} aria-label={isRTL ? 'بيانات الملاحظة' : 'Note details'}>
         <div className="min-w-0 space-y-1">
           <label htmlFor={`${fieldId}-project`} className="block text-[11px] font-semibold text-muted-foreground">{isRTL ? 'المشروع' : 'Project'}</label>
           <Select disabled={!!currentNote || tasks.length > 0 || noteIssues.length > 0} value={projectId === null ? 'general' : String(projectId)} onValueChange={(value) => { setProjectId(value === 'general' ? null : Number(value)); setAppId(null); setHasUnsavedChanges(true); }}>
@@ -1170,10 +1428,10 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
       </section>
 
       {/* Main Workspace Body */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* Note content and formatting */}
-        <div className="flex-1 min-w-0 min-h-[65vh] lg:min-h-0 flex flex-col overflow-hidden bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-6 py-2 shrink-0">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-card">
+          <div className="hidden lg:flex flex-wrap items-center justify-between gap-2 px-6 py-2 shrink-0">
             <span className="text-xs font-semibold text-muted-foreground">{isRTL ? 'المحتوى' : 'Content'}</span>
             <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" className="h-8 text-[11px]" onClick={handleCopyNote}><Copy className="h-3.5 w-3.5" />{isRTL ? 'نسخ الملاحظة' : 'Copy note'}</Button>
@@ -1191,9 +1449,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
 
           {viewMode === 'edit' ? (
             <>
-              {/* Rich Text Formatting Toolbar */}
-              <div className="px-3 md:px-5 py-1.5 border-y border-border bg-muted/20 shrink-0 select-none overflow-x-auto">
-                <div className="flex w-full flex-wrap items-center gap-1">
+              {/* Rich Text Formatting Toolbar: single horizontal scroll row on mobile, wrapping on desktop */}
+              <div className="px-2 lg:px-5 py-1.5 border-y border-border bg-muted/20 shrink-0 select-none overflow-x-auto">
+                <div className="flex w-max lg:w-full flex-nowrap lg:flex-wrap items-center gap-1">
                   <div role="group" aria-label={isRTL ? 'التراجع والإعادة' : 'Undo and redo'} className="flex items-center gap-0.5 border-e border-border pe-1.5 last:border-e-0 last:pe-0">
                     {/* Undo / Redo */}
                     <ToolbarBtn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="تراجع (Undo)">
@@ -1376,7 +1634,7 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
               </div>
 
               {/* TipTap Editor Scrollable Canvas */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-5 relative select-text">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4 relative select-text">
                 {editor && (
                   <BubbleMenu
                     editor={editor}
@@ -1418,9 +1676,9 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
             </>
           ) : (
             /* Preview Mode — Beautiful Rendered Content */
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               {/* Note content preview */}
-              <div className="px-4 md:px-6 py-5 max-w-4xl mx-auto select-text">
+              <div className="px-3.5 sm:px-6 py-4 max-w-4xl mx-auto select-text">
                 <div
                   className="note-preview-content"
                   dir={dir}
@@ -1451,184 +1709,164 @@ export const NoteEditorView: React.FC<NoteEditorViewProps> = ({
           </div>
         </div>
 
-        {/* Linked tasks and note actions */}
-        <aside className="w-full lg:w-72 border-t lg:border-t-0 lg:border-s border-border bg-muted/20 flex flex-col shrink-0 select-none lg:overflow-y-auto">
-          <Tabs value={sidebarTab} onValueChange={(value) => setSidebarTab(value as 'tasks' | 'issues')} dir={dir} className="flex flex-col">
-            <TabsList className="mx-3 mt-3 grid grid-cols-2" aria-label={isRTL ? 'عناصر الملاحظة' : 'Note items'}>
-              <TabsTrigger value="tasks" className="gap-1.5"><ListTodo className="h-3.5 w-3.5" />{isRTL ? 'المهام' : 'Tasks'}<span className="text-[10px]">{tasks.length}</span></TabsTrigger>
-              <TabsTrigger value="issues" className="gap-1.5"><AlertTriangle className="h-3.5 w-3.5" />{isRTL ? 'المشاكل' : 'Issues'}<span className="text-[10px]">{noteIssues.length}</span></TabsTrigger>
-            </TabsList>
-            <TabsContent value={sidebarTab} className="mt-0">
-              {sidebarError && <p role="alert" className="px-3 pt-3 text-xs text-destructive">{sidebarError}</p>}
-              {/* Tasks Header */}
-              <div className="p-3 border-b border-border/40 flex items-center justify-between bg-secondary/30">
-                <div className="flex items-center gap-2">
-                  {sidebarTab === 'tasks' ? <ListTodo className="h-4 w-4 text-primary" /> : <AlertTriangle className="h-4 w-4 text-primary" />}
-                  <span className="text-xs font-bold text-foreground">{sidebarTab === 'tasks' ? (isRTL ? 'مهام الملاحظة' : 'Note tasks') : (isRTL ? 'مشاكل الملاحظة' : 'Note issues')}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleCleanOrphanedHighlights}
-                    className="p-1 rounded text-muted-foreground hover:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
-                    title={isRTL ? 'مسح تظليلات العناصر المحذوفة' : 'Clear highlights for deleted items'}
-                  >
-                    <Eraser className="h-3.5 w-3.5" />
-                  </button>
-                  <Badge variant="secondary" className="text-[10px] font-mono">
-                    {sidebarCompleted}/{sidebarItems.length}
-                  </Badge>
-                </div>
-              </div>
-
-              {/* Add Task Input */}
-              <form onSubmit={sidebarTab === 'tasks' ? handleAddTask : handleAddIssue} className="p-3 border-b border-border/40 space-y-2 bg-secondary/10">
-                {linkedAnchor && (
-                  <div className="flex items-center justify-between gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-500 px-2 py-1 rounded text-[11px] font-mono animate-in fade-in-0 duration-150">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <Pin className="h-3 w-3 shrink-0" />
-                      <span className="truncate">مرتبط: "{linkedAnchor}"</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleClearLinkedAnchor}
-                      className="hover:text-amber-400 p-0.5 rounded transition-colors cursor-pointer"
-                      title="إلغاء الربط بالنص"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-                <div>
-                  <Input
-                    ref={newTaskInputRef}
-                    value={draftTitle}
-                    onChange={(e) => sidebarTab === 'tasks' ? setNewTaskTitle(e.target.value) : setNewIssueTitle(e.target.value)}
-                    aria-label={sidebarTab === 'tasks' ? (isRTL ? 'عنوان المهمة' : 'Task title') : (isRTL ? 'عنوان المشكلة' : 'Issue title')}
-                    placeholder={sidebarTab === 'tasks' ? (isRTL ? 'مهمة جديدة...' : 'New task...') : (isRTL ? 'مشكلة جديدة...' : 'New issue...')}
-                    className="h-9 text-xs bg-card"
-                  />
-                </div>
-                <div className="flex items-center justify-end">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!draftTitle.trim() || addingItem || isSaving}
-                    className="h-8 px-2.5 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded gap-1"
-                  >
-                    <Plus className="h-3 w-3" />
-                    <span>{sidebarTab === 'tasks' ? (isRTL ? 'إضافة مهمة' : 'Add task') : (isRTL ? 'إضافة مشكلة' : 'Add issue')}</span>
-                  </Button>
-                </div>
-              </form>
-
-              {/* Tasks List */}
-              <div className="p-2 space-y-1 divide-y divide-border/30">
-                {sidebarItems.length === 0 ? (
-                  <div className="py-12 text-center text-muted-foreground text-[11px] space-y-1.5">
-                    {sidebarTab === 'tasks' ? <CheckSquare className="h-8 w-8 mx-auto opacity-25 text-primary" /> : <AlertTriangle className="h-8 w-8 mx-auto opacity-25 text-primary" />}
-                    <p className="font-semibold">{sidebarTab === 'tasks' ? (isRTL ? 'لا توجد مهام لهذه الملاحظة' : 'No tasks for this note') : (isRTL ? 'لا توجد مشاكل لهذه الملاحظة' : 'No issues for this note')}</p>
-                    <p className="text-[10px] text-muted-foreground/70">
-                      {isRTL ? 'أضف عنصرًا، أو حدّد نصًا، أو استخدم الاستخلاص.' : 'Add an item, select text, or use extraction.'}
-                    </p>
-                  </div>
-                ) : (
-                  sidebarItems.map((task) => {
-                    const isDone = task.status === 'done' || task.status === 'resolved' || task.status === 'closed';
-                    const quoteMatch =
-                      task.description && task.description.startsWith('quote:')
-                        ? task.description.replace(/^quote:\s*/, '')
-                        : null;
-                    return (
-                      <div
-                        key={task.id}
-                        className={`pt-1.5 first:pt-0 flex items-start justify-between gap-2 text-xs group transition-colors p-2 rounded-md ${
-                          isDone ? 'opacity-50' : 'hover:bg-secondary/60'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2 min-w-0 flex-1">
-                          <button
-                            type="button"
-                            aria-label={isRTL ? (isDone ? 'إعادة فتح العنصر' : 'إكمال العنصر') : (isDone ? 'Reopen item' : 'Complete item')}
-                            aria-pressed={isDone}
-                            onClick={() => sidebarTab === 'tasks' ? handleToggleTaskStatus(task as Task) : handleToggleIssueStatus(task as Issue)}
-                            className={`h-4 w-4 mt-0.5 shrink-0 rounded border flex items-center justify-center transition-colors ${
-                              isDone ? 'bg-primary border-primary text-white' : 'border-border hover:border-primary'
-                            }`}
-                          >
-                            {isDone && <Check className="h-3 w-3" />}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={`font-semibold text-[11px] leading-tight break-words ${
-                                isDone ? 'line-through text-muted-foreground' : 'text-foreground'
-                              }`}
-                            >
-                              {task.title}
-                            </p>
-                            {quoteMatch && (
-                              <button
-                                type="button"
-                                onClick={() => handleJumpToAnchor(quoteMatch)}
-                                className="mt-1 flex items-center gap-1 text-[10px] text-amber-500 hover:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/20 transition-all font-mono max-w-full truncate text-right cursor-pointer group-hover:border-amber-500/40"
-                                title="انقر للقفز إلى موضع هذا النص في الملاحظة"
-                              >
-                                <CornerDownLeft className="h-2.5 w-2.5 shrink-0" />
-                                <span className="truncate">"{quoteMatch}"</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={isRTL ? 'حذف العنصر' : 'Delete item'}
-                          onClick={() => sidebarTab === 'tasks' ? handleDeleteTask(task.id) : handleDeleteIssue(task as Issue)}
-                          className="h-5 w-5 text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </TabsContent>
-          </Tabs>
-
-          {/* Attached Images Gallery Bar */}
-          {images.length > 0 && (
-            <div className="p-3 border-t border-border/40 bg-secondary/20 space-y-2">
-              <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
-                <span>الصور في هذه الملاحظة ({images.length})</span>
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {images.map((imgUrl, index) => (
-                  <div key={index} className="relative group shrink-0">
-                    <img
-                      src={imgUrl}
-                      alt="مرفق"
-                      onClick={() => setActiveLightboxImg({ url: imgUrl, title: `صورة #${index + 1}` })}
-                      className="h-12 w-12 object-cover rounded-lg border border-border/60 shadow-2xs cursor-pointer hover:opacity-80 transition-opacity"
-                      title="انقر للتكبير شاشة كاملة"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => { setImages(images.filter((_, i) => i !== index)); setHasUnsavedChanges(true); }}
-                      className="absolute -top-1 -right-1 h-4 w-4 bg-rose-600 text-white rounded-full flex items-center justify-center opacity-70 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shadow-xs"
-                      title="حذف من المعرض"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+        {/* Desktop Linked Tasks & Issues Sidebar */}
+        <aside className="hidden lg:flex w-72 border-s border-border bg-muted/20 flex-col shrink-0 select-none overflow-y-auto">
+          {sidebarPanelContent}
         </aside>
       </div>
+
+      {/* Mobile Floating Action Button (Left Side) for Tasks & Issues Sheet */}
+      <button
+        type="button"
+        onClick={() => setMobileSheetOpen(true)}
+        className="lg:hidden fixed bottom-20 left-3.5 z-40 h-10 px-3.5 rounded-full bg-primary text-primary-foreground shadow-xl border border-primary/40 flex items-center gap-2 text-xs font-bold active:scale-95 transition-transform"
+        aria-label={isRTL ? 'فتح المهام والمشاكل المرتبطة' : 'Open linked tasks & issues'}
+      >
+        <ListTodo className="h-4 w-4" />
+        <span>{isRTL ? 'المهام' : 'Tasks'}</span>
+        {(tasks.length + noteIssues.length) > 0 && (
+          <span className="rounded-full bg-background/20 px-1.5 py-0.5 text-[10px] font-mono tabular-nums">
+            {tasks.length + noteIssues.length}
+          </span>
+        )}
+      </button>
+
+      {/* Mobile Slide-Over Curtain Sheet (from Left) for Tasks & Issues */}
+      {mobileSheetOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] animate-in fade-in-0 duration-150"
+          onClick={() => setMobileSheetOpen(false)}
+        >
+          <aside
+            dir={dir}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-y-0 left-0 w-[86vw] max-w-sm bg-card border-r border-border shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-left duration-200 pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="px-3.5 py-3 border-b border-border flex items-center justify-between bg-muted/30 shrink-0">
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <ListTodo className="h-4 w-4 text-primary" />
+                <span>{isRTL ? 'المهام والمشاكل والمرفقات' : 'Tasks, Issues & Images'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(false)}
+                className="h-7 w-7 rounded-full bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground"
+                aria-label={isRTL ? 'إغلاق' : 'Close'}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              {sidebarPanelContent}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Mobile Note Details & Tools Bottom Sheet */}
+      {mobileDetailsOpen && (
+        <div
+          dir={dir}
+          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-[2px]"
+          onClick={() => setMobileDetailsOpen(false)}
+        >
+          <div
+            className="bg-card border-t border-border rounded-t-2xl p-4 space-y-4 shadow-2xl pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+              <span className="text-sm font-bold flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                <span>{isRTL ? 'بيانات وأدوات الملاحظة' : 'Note Details & Tools'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileDetailsOpen(false)}
+                className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-muted-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-muted-foreground">{isRTL ? 'المشروع' : 'Project'}</label>
+                <Select disabled={!!currentNote || tasks.length > 0 || noteIssues.length > 0} value={projectId === null ? 'general' : String(projectId)} onValueChange={(value) => { setProjectId(value === 'general' ? null : Number(value)); setAppId(null); setHasUnsavedChanges(true); }}>
+                  <SelectTrigger><SelectValue placeholder={isRTL ? 'اختر المشروع' : 'Choose project'} /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="general">{isRTL ? 'عام' : 'General'}</SelectItem>
+                    {projects.map((project) => <SelectItem key={project.id} value={String(project.id)}>{project.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {projectId !== null && (
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold text-muted-foreground">{isRTL ? 'التطبيق' : 'Application'}</p>
+                  <AppScopeSelect projectId={projectId} value={appId} onChange={(value) => { setAppId(value); setHasUnsavedChanges(true); }} />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold text-muted-foreground">{isRTL ? 'نوع الملاحظة' : 'Note type'}</label>
+                <Select value={noteType} onValueChange={(value) => { setNoteType(value as NoteType); setHasUnsavedChanges(true); }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{(['general', 'idea', 'documentation', 'decision', 'debug', 'meeting', 'deployment'] as NoteType[]).map((type) => <SelectItem key={type} value={type}>{noteTypeLabel(type, isRTL)}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={isPinned}
+                  onClick={() => { setIsPinned(!isPinned); setHasUnsavedChanges(true); }}
+                  className={`h-9 text-xs ${isPinned ? 'border-amber-500/30 bg-amber-500/10 text-amber-500' : ''}`}
+                >
+                  <Pin className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                  {isRTL ? (isPinned ? 'مثبتة' : 'تثبيت') : (isPinned ? 'Pinned' : 'Pin')}
+                </Button>
+
+                <Button type="button" variant="outline" size="sm" className="h-9 text-xs" onClick={handleCopyNote}>
+                  <Copy className="h-3.5 w-3.5" />
+                  {copyFeedback || (isRTL ? 'نسخ النص' : 'Copy note')}
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 h-9 text-xs"
+                  disabled={isSaving || isAddingTask || isAddingIssue}
+                  onClick={() => {
+                    setMobileDetailsOpen(false);
+                    handleOpenAiTasks();
+                  }}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  {isRTL ? (sidebarTab === 'tasks' ? 'استخلاص المهام بالـ AI' : 'استخلاص المشاكل بالـ AI') : 'AI Extract'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  onClick={() => {
+                    setMobileDetailsOpen(false);
+                    setIsAiSettingsOpen(true);
+                  }}
+                  title={isRTL ? 'إعدادات الذكاء الاصطناعي' : 'AI settings'}
+                >
+                  <Settings2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
         <DialogContent dir={dir} onCloseAutoFocus={(event) => { event.preventDefault(); editor.commands.focus(); }}>
