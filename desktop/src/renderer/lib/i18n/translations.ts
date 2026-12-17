@@ -5,7 +5,7 @@ export const translations = {
     common: {
       appName: 'Devventory',
       appSubtitle: 'مركز قيادة المشاريع التقنية',
-      version: 'v1.0',
+      version: 'v2.2.1',
       save: 'حفظ',
       saveChanges: 'حفظ التعديلات',
       cancel: 'إلغاء',
@@ -332,7 +332,7 @@ export const translations = {
     common: {
       appName: 'Devventory',
       appSubtitle: 'Developer Projects Command Center',
-      version: 'v1.0',
+      version: 'v2.2.1',
       save: 'Save',
       saveChanges: 'Save Changes',
       cancel: 'Cancel',
