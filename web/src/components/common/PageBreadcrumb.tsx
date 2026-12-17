@@ -12,7 +12,7 @@ export interface BreadcrumbItem {
 export function PageBreadcrumb({ items }: { items: BreadcrumbItem[] }) {
   const { isRTL } = useLanguage();
   const Separator = isRTL ? ChevronLeft : ChevronRight;
-  return <nav aria-label={isRTL ? 'مسار التنقل' : 'Breadcrumb'}>
+  return <nav aria-label={isRTL ? 'مسار التنقل' : 'Breadcrumb'} className="hidden sm:block">
     <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-6 text-muted-foreground">
       {items.map((item, index) => {
         const current = index === items.length - 1;

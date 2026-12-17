@@ -4,6 +4,7 @@ import React from 'react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { Header } from './layout/Header';
 import { Sidebar, NavView, ProjectTab } from './layout/Sidebar';
+import { MobileBottomNav } from './layout/MobileBottomNav';
 import { DashboardView } from '@/features/dashboard/DashboardView';
 import { ProjectsView } from '@/features/projects/ProjectsView';
 import { ProjectDetailView } from '@/features/projects/ProjectDetailView';
@@ -76,6 +77,8 @@ const WorkspaceInner: React.FC<AppWorkspaceProps> = ({ userEmail, userName }) =>
     handleDeleteProjectConfirm,
   } = useApp();
 
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.assign('/login');
@@ -86,7 +89,7 @@ const WorkspaceInner: React.FC<AppWorkspaceProps> = ({ userEmail, userName }) =>
       <div
         dir={dir}
         className={cn(
-          'h-screen w-screen bg-background text-foreground font-sans antialiased flex flex-col overflow-hidden select-none',
+          'h-[100dvh] w-screen bg-background text-foreground font-sans antialiased flex flex-col overflow-hidden select-none',
           isRTL ? 'dir-rtl' : 'dir-ltr'
         )}
       >
@@ -107,6 +110,7 @@ const WorkspaceInner: React.FC<AppWorkspaceProps> = ({ userEmail, userName }) =>
           userEmail={userEmail}
           userName={userName}
           onLogout={handleLogout}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
         <div className="flex-1 flex overflow-hidden">
@@ -131,7 +135,7 @@ const WorkspaceInner: React.FC<AppWorkspaceProps> = ({ userEmail, userName }) =>
             refreshTrigger={refreshKey}
           />
 
-          <main className="flex-1 min-w-0 overflow-y-auto bg-background flex flex-col">
+          <main className="flex-1 min-w-0 overflow-y-auto bg-background flex flex-col pb-[4.25rem] md:pb-0">
             {currentView === 'dashboard' && (
               <DashboardView
                 key={`dashboard-${refreshKey}`}
@@ -388,6 +392,33 @@ const WorkspaceInner: React.FC<AppWorkspaceProps> = ({ userEmail, userName }) =>
             }
           />
         )}
+        <MobileBottomNav
+          currentView={currentView}
+          selectedProjectId={selectedProjectId}
+          onNavigate={(view) => {
+            setCurrentView(view);
+            if (view !== 'settings') {
+              setSelectedProjectId(null);
+            }
+          }}
+          onSelectProject={(pId, tab) => {
+            handleNavigateToProjectDetail(pId, tab || activeProjectTab);
+          }}
+          onOpenNewProjectModal={() => {
+            setEditingProject(null);
+            setIsNewProjectModalOpen(true);
+          }}
+          onOpenNewTaskModal={() => openModalWithContext(setIsNewTaskModalOpen)}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          userEmail={userEmail}
+          userName={userName}
+          onLogout={handleLogout}
+          refreshTrigger={refreshKey}
+          isMenuOpen={mobileMenuOpen}
+          onSetMenuOpen={setMobileMenuOpen}
+        />
       </div>
     </SidebarProvider>
   );

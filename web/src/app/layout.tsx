@@ -13,7 +13,11 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Devventory — مشاريعي',
+  title: {
+    default: 'Devventory — مشاريعي',
+    template: '%s | Devventory',
+  },
+  applicationName: 'Devventory',
   description: 'مركز قيادة المشاريع التقنية وإدارة التطبيقات والمهام والملاحظات والخدمات',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
@@ -21,11 +25,20 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: 'Devventory',
   },
+  openGraph: {
+    title: 'Devventory — مشاريعي',
+    description: 'مركز قيادة المشاريع التقنية وإدارة التطبيقات والمهام والملاحظات والخدمات',
+    siteName: 'Devventory',
+    type: 'website',
+    images: [{ url: '/devventory-logo-fill.png', alt: 'Devventory' }],
+  },
   icons: {
     icon: [
+      { url: '/favicon.ico', sizes: 'any' },
       { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
+    shortcut: '/favicon.ico',
     apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 };

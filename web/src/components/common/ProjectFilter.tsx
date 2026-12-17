@@ -23,11 +23,11 @@ export function ProjectFilter({ value, onChange, projects }: {
   const label = value === 'all' ? (isRTL ? 'الكل' : 'All') : value === 'general'
     ? (isRTL ? 'عام' : 'General')
     : projects.get(Number(value.slice(8))) || (isRTL ? 'مشروع' : 'Project');
-  return <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
-    <span className="text-xs font-semibold text-foreground shrink-0">{isRTL ? 'عرض حسب المشروع' : 'Show by project'}</span>
-    <div className="w-full sm:w-60">
+  return <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+    <span className="hidden sm:inline text-xs font-semibold text-foreground shrink-0">{isRTL ? 'عرض حسب المشروع' : 'Show by project'}</span>
+    <div className="w-full sm:w-56">
       <Select value={value} onValueChange={(next) => onChange(next as ProjectFilterValue)}>
-        <SelectTrigger className="border-primary/40 bg-primary/5 font-semibold" aria-label={isRTL ? 'عرض حسب المشروع' : 'Show by project'}><SelectValue>{label}</SelectValue></SelectTrigger>
+        <SelectTrigger className="h-8 sm:h-9 text-xs border-primary/40 bg-primary/5 font-semibold" aria-label={isRTL ? 'عرض حسب المشروع' : 'Show by project'}><SelectValue>{label}</SelectValue></SelectTrigger>
         <SelectContent>
           <SelectItem value="all"><span className="flex items-center gap-2"><Layers className="h-4 w-4" />{isRTL ? 'الكل' : 'All'}</span></SelectItem>
           <SelectItem value="general"><span className="flex items-center gap-2"><Inbox className="h-4 w-4" />{isRTL ? 'عام' : 'General'}</span></SelectItem>

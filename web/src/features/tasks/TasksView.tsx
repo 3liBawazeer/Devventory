@@ -8,7 +8,7 @@ import { EntityScopeBadge } from '@/components/common/EntityScopeBadge';
 import { useAppNames } from '@/hooks/useAppNames';
 import { PageHeader, SearchField, FilterTabs, LoadingState, NoResults, LoadError } from '@/components/common/PageLayout';
 import React, { useEffect, useState } from 'react';
-import { CheckSquare, Plus, Calendar, Trash2, FileText, List, Columns3, Clock3, Hash } from 'lucide-react';
+import { CheckSquare, Plus, Calendar, Trash2, FileText, List, Columns3, Clock3, Hash, SlidersHorizontal, X, Search } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +37,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   onNavigateToProject,
   onOpenEditNote,
 }) => {
-  const { isRTL, t } = useLanguage();
+  const { isRTL, dir, t } = useLanguage();
   const [tasksList, setTasksList] = useState<Task[]>([]);
   const [projectsMap, setProjectsMap] = useState<Map<number, string>>(new Map());
   const [notesMap, setNotesMap] = useState<Map<number, Note>>(new Map());
@@ -52,6 +52,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   useEffect(() => { setAppFilter('all'); }, [projectFilter]);
 
   const fetchTasksData = async () => {
@@ -131,12 +132,41 @@ export const TasksView: React.FC<TasksViewProps> = ({
     <div className="page-shell">
       <PageHeader title={isRTL ? 'المهام' : 'Tasks'} description={isRTL ? 'كل المهام عبر المشاريع والتطبيقات، مع توضيح ارتباط كل مهمة.' : 'Tasks across projects and applications, with their scope shown.'} count={tasksList.length}>
         <div className="flex rounded-lg border border-border bg-card p-0.5">
-          <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="sm" onClick={() => changeView('list')}><List className="h-4 w-4" />{isRTL ? 'قائمة' : 'List'}</Button>
-          <Button variant={view === 'board' ? 'secondary' : 'ghost'} size="sm" onClick={() => changeView('board')}><Columns3 className="h-4 w-4" />{isRTL ? 'لوحة' : 'Board'}</Button>
+          <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="sm" className="h-8 px-2.5 text-xs" onClick={() => changeView('list')}><List className="h-3.5 w-3.5" /><span className="hidden sm:inline">{isRTL ? 'قائمة' : 'List'}</span></Button>
+          <Button variant={view === 'board' ? 'secondary' : 'ghost'} size="sm" className="h-8 px-2.5 text-xs" onClick={() => changeView('board')}><Columns3 className="h-3.5 w-3.5" /><span className="hidden sm:inline">{isRTL ? 'لوحة' : 'Board'}</span></Button>
         </div>
-        <Button onClick={() => onOpenNewTaskModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'مهمة جديدة' : 'New task'}</Button>
+        <Button size="sm" className="h-8 px-2.5 sm:h-9 sm:px-3 text-xs gap-1" onClick={() => onOpenNewTaskModal(projectIdForFilter(projectFilter))}><Plus className="h-3.5 w-3.5" /><span>{isRTL ? 'مهمة' : 'Task'}</span></Button>
       </PageHeader>
-      <div className="page-toolbar">
+
+      {/* Mobile Compact Bar: Search + Filter Bottom Sheet Trigger */}
+      <div className="flex md:hidden items-center gap-2 border-b border-border pb-2.5">
+        <div className="relative flex-1 min-w-0">
+          <Search className="h-3.5 w-3.5 text-muted-foreground absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" />
+          <Input
+            dir="auto"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={isRTL ? 'بحث في المهام...' : 'Search tasks...'}
+            className="h-8 ps-8 text-xs text-start"
+          />
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => setMobileFiltersOpen(true)}
+          className="h-8 px-2.5 text-xs gap-1.5 shrink-0"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span>{isRTL ? 'تصفية' : 'Filter'}</span>
+          {(projectFilter !== 'all' || appFilter !== 'all' || priorityFilter !== 'all' || statusFilter !== 'all') && (
+            <span className="h-2 w-2 rounded-full bg-primary" />
+          )}
+        </Button>
+      </div>
+
+      {/* Desktop Toolbar */}
+      <div className="page-toolbar hidden md:flex">
         <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
         <SearchField value={searchQuery} onChange={setSearchQuery} placeholder={isRTL ? 'بحث...' : 'Search...'} />
         <Select value={appFilter} onValueChange={setAppFilter}><SelectTrigger className="w-[150px] shrink-0"><SelectValue placeholder={isRTL ? 'كل التطبيقات' : 'All apps'} /></SelectTrigger><SelectContent><SelectItem value="all">{isRTL ? 'كل التطبيقات' : 'All apps'}</SelectItem><SelectItem value="none">{isRTL ? 'بدون تطبيق' : 'No app'}</SelectItem>{availableAppIds.map(id => <SelectItem key={id} value={String(id)}>{appNames.get(id) || (isRTL ? 'تطبيق' : 'App')}</SelectItem>)}</SelectContent></Select>
@@ -167,16 +197,16 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   <div
                     key={task.id}
                     onClick={() => setEditingTask(task)}
-                    className={`flex items-center justify-between py-2.5 px-4 transition-colors group ${
+                    className={`flex items-start sm:items-center justify-between gap-2 py-2.5 px-3 sm:px-4 transition-colors group ${
                       isDone ? 'opacity-45' : 'hover:bg-secondary/60'
                     } cursor-pointer`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                       <TaskStatusSelect value={task.status} onChange={status => void handleChangeTaskStatus(task, status)} />
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p
-                            className={`text-xs font-semibold truncate ${
+                            className={`text-xs font-semibold break-words ${
                               isDone ? 'line-through text-muted-foreground' : 'text-foreground'
                             } ${hasNote ? 'group-hover:text-primary transition-colors' : ''}`}
                           >
@@ -262,6 +292,97 @@ export const TasksView: React.FC<TasksViewProps> = ({
         title={isRTL ? 'حذف المهمة؟' : 'Delete task?'}
         description={isRTL ? `سيتم حذف «${deletingTask?.title || ''}» نهائياً.` : `“${deletingTask?.title || ''}” will be permanently deleted.`}
       />
+
+      {/* Mobile Filters Bottom Sheet */}
+      {mobileFiltersOpen && (
+        <div
+          dir={dir}
+          className="md:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-[2px]"
+          onClick={() => setMobileFiltersOpen(false)}
+        >
+          <div
+            className="bg-card border-t border-border rounded-t-2xl p-4 space-y-4 shadow-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+              <span className="text-sm font-bold flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                <span>{isRTL ? 'تصفية المهام' : 'Filter Tasks'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-muted-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Select dir={dir} value={appFilter} onValueChange={setAppFilter}>
+                  <SelectTrigger className="h-9 w-full text-xs">
+                    <SelectValue placeholder={isRTL ? 'كل التطبيقات' : 'All apps'} />
+                  </SelectTrigger>
+                  <SelectContent dir={dir}>
+                    <SelectItem value="all">{isRTL ? 'كل التطبيقات' : 'All apps'}</SelectItem>
+                    <SelectItem value="none">{isRTL ? 'بدون تطبيق' : 'No app'}</SelectItem>
+                    {availableAppIds.map((id) => (
+                      <SelectItem key={id} value={String(id)}>
+                        {appNames.get(id) || (isRTL ? 'تطبيق' : 'App')}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select dir={dir} value={priorityFilter} onValueChange={setPriorityFilter}>
+                  <SelectTrigger className="h-9 w-full text-xs">
+                    <SelectValue placeholder={isRTL ? 'كل الأولويات' : 'All priorities'} />
+                  </SelectTrigger>
+                  <SelectContent dir={dir}>
+                    <SelectItem value="all">{isRTL ? 'كل الأولويات' : 'All priorities'}</SelectItem>
+                    <SelectItem value="low">{getPriorityLabel('low', isRTL)}</SelectItem>
+                    <SelectItem value="medium">{getPriorityLabel('medium', isRTL)}</SelectItem>
+                    <SelectItem value="high">{getPriorityLabel('high', isRTL)}</SelectItem>
+                    <SelectItem value="urgent">{getPriorityLabel('urgent', isRTL)}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {view === 'list' && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {isRTL ? 'الحالة' : 'Status'}
+                  </span>
+                  <FilterTabs tabs={tabs} value={statusFilter} onChange={setStatusFilter} />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1 h-9 text-xs"
+                onClick={() => {
+                  setProjectFilter('all');
+                  setAppFilter('all');
+                  setPriorityFilter('all');
+                  setStatusFilter('all');
+                  setSearchQuery('');
+                }}
+              >
+                {isRTL ? 'إعادة ضبط' : 'Reset'}
+              </Button>
+              <Button type="button" className="flex-1 h-9 text-xs" onClick={() => setMobileFiltersOpen(false)}>
+                {isRTL ? 'تطبيق' : 'Apply'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

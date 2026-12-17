@@ -18,11 +18,11 @@ export function PageHeader({ title, description, count, breadcrumbs, metadata, t
   children?: React.ReactNode;
 }) {
   const { t } = useLanguage();
-  return <header className="space-y-3">
+  return <header className="space-y-1.5 sm:space-y-3">
     <PageBreadcrumb items={breadcrumbs ?? [{ label: t.common.appName }, { label: title }]} />
     <div className="page-header">
-      <div className={`min-w-0 flex-1 space-y-2 ${titleContent ? 'basis-full lg:basis-64' : ''}`}>
-        <div className="flex flex-wrap items-center gap-3">
+      <div className={`min-w-0 flex-1 space-y-1 sm:space-y-2 ${titleContent ? 'basis-full lg:basis-64' : ''}`}>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className={`page-title break-words outline-none ${titleContent ? 'w-full min-w-0' : ''}`}>{titleContent ?? title}</h1>
           {count !== undefined && <span className="rounded-md bg-secondary px-2 py-1 text-xs font-semibold tabular-nums">{count}</span>}
           {metadata && <div className="flex flex-wrap items-center gap-2">{metadata}</div>}
@@ -35,9 +35,9 @@ export function PageHeader({ title, description, count, breadcrumbs, metadata, t
 }
 
 export function SearchField({ value, onChange, placeholder, className }: { value: string; onChange: (value: string) => void; placeholder: string; className?: string }) {
-  return <div className={`relative w-full sm:w-60 md:w-64 shrink-0 ${className ?? ''}`}>
-    <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-    <Input type="search" aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="ps-9" />
+  return <div className={`relative w-full sm:w-56 md:w-64 shrink-0 ${className ?? ''}`}>
+    <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted-foreground pointer-events-none" />
+    <Input type="search" aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="h-8 sm:h-9 ps-9 text-xs sm:text-sm" />
   </div>;
 }
 

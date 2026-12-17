@@ -79,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={cn(
-        'workspace-sidebar relative flex flex-col justify-between h-full select-none shrink-0 transition-all duration-200 ease-out',
+        'workspace-sidebar hidden md:flex relative flex-col justify-between h-full select-none shrink-0 transition-all duration-200 ease-out',
         isRTL ? 'border-l border-border' : 'border-r border-border',
         open ? 'w-60' : 'w-14'
       )}

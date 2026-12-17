@@ -93,7 +93,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   return (
     <div className="page-shell">
       <PageHeader title={isRTL ? 'الملاحظات والتوثيق' : 'Notes and documentation'} description={isRTL ? 'الأفكار والقرارات والتوثيق عبر المشاريع وتطبيقاتها.' : 'Ideas, decisions and documentation across projects and applications.'} count={notesList.length}>
-        <Button onClick={() => onOpenNewNoteModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'ملاحظة جديدة' : 'New note'}</Button>
+        <Button size="sm" className="h-8 px-2.5 sm:h-9 sm:px-3.5 text-xs gap-1.5" onClick={() => onOpenNewNoteModal(projectIdForFilter(projectFilter))}><Plus className="h-3.5 w-3.5" />{isRTL ? 'ملاحظة جديدة' : 'New note'}</Button>
       </PageHeader>
       <div className="page-toolbar">
         <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />

@@ -22,6 +22,8 @@ import {
   ArrowUp,
   ArrowDown,
   Flag,
+  SlidersHorizontal,
+  MoreVertical,
 } from 'lucide-react';
 import {
   DndContext,
@@ -166,21 +168,21 @@ const SortableNoteCard: React.FC<SortableNoteCardProps> = ({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group rounded-xl border bg-card/85 px-3.5 py-3 transition-all hover:border-border',
+        'group rounded-xl border bg-card/85 px-3 py-2.5 sm:px-4 sm:py-3 transition-all hover:border-border',
         note.isPinned ? 'border-amber-500/40 bg-amber-500/[0.03]' : 'border-border/60',
         note.isDone && 'opacity-65',
         isDragging && 'opacity-80 shadow-lg ring-1 ring-primary/40 z-20 relative'
       )}
     >
-      <div className="flex items-start gap-2.5">
-        {/* Drag Handle */}
+      <div className="flex items-start gap-2 sm:gap-2.5">
+        {/* Drag Handle (Desktop only; mobile uses ⋮ menu Move Up/Down) */}
         {canReorder && (
           <button
             type="button"
             {...attributes}
             {...listeners}
             title={isRTL ? 'اسحب لإعادة الترتيب' : 'Drag to reorder'}
-            className="mt-1 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0 touch-none"
+            className="hidden md:inline-flex mt-1 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0 touch-none"
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -236,8 +238,8 @@ const SortableNoteCard: React.FC<SortableNoteCardProps> = ({
               dir="auto"
               onDoubleClick={() => onStartEdit(note)}
               className={cn(
-                'text-sm leading-relaxed whitespace-pre-wrap break-words select-text text-start',
-                note.isDone && 'line-through text-muted-foreground'
+                'text-[13.5px] sm:text-sm font-medium leading-relaxed whitespace-pre-wrap break-words select-text text-start',
+                note.isDone && 'line-through text-muted-foreground font-normal'
               )}
             >
               {note.content}
@@ -245,7 +247,7 @@ const SortableNoteCard: React.FC<SortableNoteCardProps> = ({
           )}
 
           {/* Meta, Priority & Project Link */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] leading-tight">
             {/* Priority Picker */}
             <DropdownMenu dir={dir}>
               <DropdownMenuTrigger asChild>
@@ -253,11 +255,11 @@ const SortableNoteCard: React.FC<SortableNoteCardProps> = ({
                   type="button"
                   title={isRTL ? 'تغيير الأولوية' : 'Change priority'}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium transition-opacity hover:opacity-85 cursor-pointer',
+                    'inline-flex items-center gap-1 rounded border px-1.5 py-[1px] text-[10px] font-medium transition-opacity hover:opacity-85 cursor-pointer shrink-0',
                     priorityInfo.badgeClass
                   )}
                 >
-                  <span className={cn('h-1.5 w-1.5 rounded-full', priorityInfo.dotClass)} />
+                  <span className={cn('h-1 w-1 rounded-full shrink-0', priorityInfo.dotClass)} />
                   <span>{isRTL ? priorityInfo.ar : priorityInfo.en}</span>
                 </button>
               </DropdownMenuTrigger>
@@ -284,107 +286,168 @@ const SortableNoteCard: React.FC<SortableNoteCardProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateToProject(note.projectId!, 'tasks', note.appId ?? null)}
-                className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary px-2 py-0.5 font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 rounded bg-primary/10 hover:bg-primary/20 text-primary px-1.5 py-[1px] text-[10px] font-medium transition-colors cursor-pointer max-w-[200px] sm:max-w-[280px]"
                 title={isRTL ? 'اضغط للانتقال إلى المشروع والمهام المرتبطة' : 'Click to open project & linked tasks'}
               >
-                <FolderKanban className="h-3 w-3 shrink-0" />
-                <span>{note.projectName}</span>
+                <FolderKanban className="h-2.5 w-2.5 shrink-0" />
+                <span className="truncate">{note.projectName}</span>
                 {note.appName && (
                   <>
-                    <span className="opacity-50">/</span>
-                    <Code className="h-3 w-3 shrink-0" />
-                    <span>{note.appName}</span>
+                    <span className="opacity-50 shrink-0">/</span>
+                    <Code className="h-2.5 w-2.5 shrink-0" />
+                    <span className="truncate max-w-[80px]">{note.appName}</span>
                   </>
                 )}
                 {typeof note.pendingTasksCount === 'number' && note.pendingTasksCount > 0 && (
-                  <span className="ms-1 inline-flex items-center gap-0.5 rounded bg-background/70 px-1.5 py-0.2 text-[10px] font-semibold">
-                    <CheckSquare className="h-2.5 w-2.5" />
+                  <span className="ms-0.5 inline-flex items-center gap-0.5 rounded bg-background/70 px-1 py-0 text-[9px] font-semibold shrink-0">
+                    <CheckSquare className="h-2 w-2" />
                     {note.pendingTasksCount}
                   </span>
                 )}
                 {isRTL ? (
-                  <ArrowUpLeft className="h-3 w-3 shrink-0 opacity-80" />
+                  <ArrowUpLeft className="h-2.5 w-2.5 shrink-0 opacity-75" />
                 ) : (
-                  <ArrowUpRight className="h-3 w-3 shrink-0 opacity-80" />
+                  <ArrowUpRight className="h-2.5 w-2.5 shrink-0 opacity-75" />
                 )}
               </button>
             ) : (
-              <span className="inline-flex items-center rounded-md bg-secondary/80 text-muted-foreground px-2 py-0.5">
+              <span className="inline-flex items-center rounded bg-secondary/80 text-muted-foreground px-1.5 py-[1px] text-[10px]">
                 {isRTL ? 'نقطة عامة' : 'General'}
               </span>
             )}
 
-            <span className="text-muted-foreground/75">
+            <span className="text-[10px] text-muted-foreground/70 shrink-0">
               {formatRelativeTime(note.createdAt, isRTL ? 'ar' : 'en')}
             </span>
           </div>
         </div>
 
-        {/* Quick Actions */}
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-          {canReorder && (
-            <>
-              <button
-                type="button"
-                disabled={index === 0}
-                onClick={() => onMoveByOffset(note.id, -1)}
-                className="h-7 w-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 cursor-pointer disabled:cursor-default"
-                title={isRTL ? 'تحريك للأعلى' : 'Move up'}
-              >
-                <ArrowUp className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                disabled={index === totalCount - 1}
-                onClick={() => onMoveByOffset(note.id, 1)}
-                className="h-7 w-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 cursor-pointer disabled:cursor-default"
-                title={isRTL ? 'تحريك للأسفل' : 'Move down'}
-              >
-                <ArrowDown className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
-          {!note.isDone && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-primary gap-1"
-              disabled={convertingId === note.id}
-              onClick={() => onConvertToTask(note)}
-              title={isRTL ? 'تحويل إلى مهمة في المشروع' : 'Convert to task'}
-            >
-              <ListPlus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{isRTL ? 'مهمة' : 'Task'}</span>
-            </Button>
-          )}
-          <button
-            type="button"
-            onClick={() => onStartEdit(note)}
-            className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
-            title={isRTL ? 'تعديل' : 'Edit'}
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onTogglePin(note)}
-            className={cn(
-              'h-7 w-7 rounded-md flex items-center justify-center hover:bg-secondary cursor-pointer',
-              note.isPinned ? 'text-amber-500' : 'text-muted-foreground hover:text-foreground'
+        {/* Quick Actions: compact ⋮ menu on mobile, hover buttons on desktop */}
+        <div className="shrink-0">
+          {/* Mobile: single ⋮ DropdownMenu so text gets full width */}
+          <div className="md:hidden">
+            <DropdownMenu dir={dir}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={isRTL ? 'خيارات النقطة' : 'Note actions'}
+                  className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                {!note.isDone && (
+                  <DropdownMenuItem onClick={() => onConvertToTask(note)} className="text-xs gap-2 cursor-pointer">
+                    <ListPlus className="h-3.5 w-3.5 text-primary" />
+                    <span>{isRTL ? 'تحويل إلى مهمة' : 'Convert to task'}</span>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => onStartEdit(note)} className="text-xs gap-2 cursor-pointer">
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>{isRTL ? 'تعديل' : 'Edit'}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onTogglePin(note)} className="text-xs gap-2 cursor-pointer">
+                  <Pin className={cn('h-3.5 w-3.5', note.isPinned && 'text-amber-500')} />
+                  <span>{note.isPinned ? (isRTL ? 'إلغاء التثبيت' : 'Unpin') : isRTL ? 'تثبيت' : 'Pin'}</span>
+                </DropdownMenuItem>
+                {canReorder && (
+                  <>
+                    <DropdownMenuItem
+                      disabled={index === 0}
+                      onClick={() => onMoveByOffset(note.id, -1)}
+                      className="text-xs gap-2 cursor-pointer"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                      <span>{isRTL ? 'تحريك للأعلى' : 'Move up'}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={index === totalCount - 1}
+                      onClick={() => onMoveByOffset(note.id, 1)}
+                      className="text-xs gap-2 cursor-pointer"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                      <span>{isRTL ? 'تحريك للأسفل' : 'Move down'}</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+                <DropdownMenuItem
+                  onClick={() => onDelete(note.id)}
+                  className="text-xs gap-2 text-destructive focus:text-destructive cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{isRTL ? 'حذف' : 'Delete'}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          {/* Desktop: hover actions */}
+          <div className="hidden md:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            {canReorder && (
+              <>
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={() => onMoveByOffset(note.id, -1)}
+                  className="h-7 w-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                  title={isRTL ? 'تحريك للأعلى' : 'Move up'}
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={index === totalCount - 1}
+                  onClick={() => onMoveByOffset(note.id, 1)}
+                  className="h-7 w-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                  title={isRTL ? 'تحريك للأسفل' : 'Move down'}
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
-            title={note.isPinned ? (isRTL ? 'إلغاء التثبيت' : 'Unpin') : isRTL ? 'تثبيت' : 'Pin'}
-          >
-            <Pin className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(note.id)}
-            className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-            title={isRTL ? 'حذف' : 'Delete'}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+            {!note.isDone && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-primary gap-1"
+                disabled={convertingId === note.id}
+                onClick={() => onConvertToTask(note)}
+                title={isRTL ? 'تحويل إلى مهمة في المشروع' : 'Convert to task'}
+              >
+                <ListPlus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{isRTL ? 'مهمة' : 'Task'}</span>
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={() => onStartEdit(note)}
+              className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+              title={isRTL ? 'تعديل' : 'Edit'}
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onTogglePin(note)}
+              className={cn(
+                'h-7 w-7 rounded-md flex items-center justify-center hover:bg-secondary cursor-pointer',
+                note.isPinned ? 'text-amber-500' : 'text-muted-foreground hover:text-foreground'
+              )}
+              title={note.isPinned ? (isRTL ? 'إلغاء التثبيت' : 'Unpin') : isRTL ? 'تثبيت' : 'Pin'}
+            >
+              <Pin className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(note.id)}
+              className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+              title={isRTL ? 'حذف' : 'Delete'}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -407,6 +470,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [sortMode, setSortMode] = useState<SortMode>('manual');
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Composer state
   const [content, setContent] = useState('');
@@ -625,7 +689,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
   return (
     <div dir={dir} className="flex-1 flex flex-col h-full min-h-0 bg-background text-start">
       {/* Header */}
-      <div className="px-6 pt-5 pb-3 border-b border-border/60 shrink-0 space-y-3">
+      <div className="px-3.5 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-border/60 shrink-0 space-y-3">
         <PageHeader
           title={isRTL ? 'المفكرة السريعة' : 'Quick Notes'}
           description={
@@ -635,14 +699,53 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
           }
           count={openCount}
         >
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-secondary/60 px-3 py-1.5 rounded-full">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground bg-secondary/60 px-3 py-1.5 rounded-full">
             <Zap className="h-3.5 w-3.5 text-amber-500" />
             <span>{isRTL ? `${openCount} نقطة مفتوحة` : `${openCount} open`}</span>
           </div>
         </PageHeader>
 
-        {/* Filters & Sort */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Mobile Compact Bar: Status Tabs + Filter Bottom Sheet Trigger */}
+        <div className="flex md:hidden items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg bg-secondary/60 p-0.5 border border-border/50">
+            {([
+              { id: 'open' as const, label: isRTL ? 'مفتوحة' : 'Open' },
+              { id: 'done' as const, label: isRTL ? 'منجزة' : 'Done' },
+              { id: 'all' as const, label: isRTL ? 'الكل' : 'All' },
+            ]).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={cn(
+                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
+                  statusFilter === tab.id
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setMobileFiltersOpen(true)}
+            className="h-8 px-2.5 text-xs gap-1.5"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>{isRTL ? 'تصفية وبحث' : 'Filter'}</span>
+            {(filterProjectId !== 'all' || filterPriority !== 'all' || sortMode !== 'manual' || searchQuery.trim()) && (
+              <span className="h-2 w-2 rounded-full bg-primary" />
+            )}
+          </Button>
+        </div>
+
+        {/* Desktop Filters & Sort */}
+        <div className="hidden md:flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg bg-secondary/60 p-0.5 border border-border/50">
             {([
               { id: 'open' as const, label: isRTL ? 'مفتوحة' : 'Open' },
@@ -666,7 +769,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
           </div>
 
           <Select dir={dir} value={filterProjectId} onValueChange={setFilterProjectId}>
-            <SelectTrigger className="h-8 w-40 text-xs">
+            <SelectTrigger className="h-8 w-full sm:w-40 text-xs">
               <SelectValue placeholder={isRTL ? 'كل المشاريع' : 'All Projects'} />
             </SelectTrigger>
             <SelectContent dir={dir}>
@@ -681,7 +784,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
           </Select>
 
           <Select dir={dir} value={filterPriority} onValueChange={setFilterPriority}>
-            <SelectTrigger className="h-8 w-32 text-xs">
+            <SelectTrigger className="h-8 w-[calc(50%-0.25rem)] sm:w-32 text-xs">
               <SelectValue placeholder={isRTL ? 'كل الأولويات' : 'All Priorities'} />
             </SelectTrigger>
             <SelectContent dir={dir}>
@@ -695,7 +798,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
           </Select>
 
           <Select dir={dir} value={sortMode} onValueChange={(v) => setSortMode(v as SortMode)}>
-            <SelectTrigger className="h-8 w-36 text-xs">
+            <SelectTrigger className="h-8 w-[calc(50%-0.25rem)] sm:w-36 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent dir={dir}>
@@ -704,7 +807,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
             </SelectContent>
           </Select>
 
-          <div className="relative flex-1 min-w-[160px] max-w-xs">
+          <div className="relative w-full sm:flex-1 sm:min-w-[160px] sm:max-w-xs">
             <Search className="h-3.5 w-3.5 text-muted-foreground absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" />
             <Input
               dir="auto"
@@ -718,7 +821,7 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
       </div>
 
       {/* Stream / Feed */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-2.5">
+      <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-3 sm:py-4 space-y-2.5">
         {loading ? (
           <div className="text-xs text-muted-foreground py-12 text-center">
             {isRTL ? 'جاري التحميل...' : 'Loading...'}
@@ -773,19 +876,17 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
         )}
       </div>
 
-      {/* WhatsApp-like Bottom Composer */}
-      <div className="px-6 py-3.5 border-t border-border/70 bg-card/60 backdrop-blur-xs shrink-0 space-y-2.5">
-        {/* Link & Priority Selectors */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {isRTL ? 'ربط بـ:' : 'Link to:'}
-          </span>
+      {/* WhatsApp-like Compact Bottom Composer */}
+      <div className="px-3 sm:px-6 py-2 sm:py-3 border-t border-border/70 bg-card/90 backdrop-blur-xs shrink-0 space-y-1.5 sm:space-y-2">
+        {/* Compact Single-Row Link & Priority Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto">
           <Select dir={dir} value={selectedProjectId} onValueChange={setSelectedProjectId}>
-            <SelectTrigger className="h-7 w-44 text-xs bg-background">
-              <SelectValue placeholder={isRTL ? 'عام (بدون مشروع)' : 'General (No Project)'} />
+            <SelectTrigger className="h-6 w-auto max-w-[135px] sm:max-w-[190px] px-2 rounded-full text-[11px] bg-background border-border/70 gap-1 shrink-0">
+              <FolderKanban className="h-3 w-3 text-muted-foreground shrink-0" />
+              <SelectValue placeholder={isRTL ? 'عام' : 'General'} />
             </SelectTrigger>
             <SelectContent dir={dir}>
-              <SelectItem value="none">{isRTL ? 'عام (بدون مشروع)' : 'General (No Project)'}</SelectItem>
+              <SelectItem value="none">{isRTL ? 'عام' : 'General'}</SelectItem>
               {projects.map((p) => (
                 <SelectItem key={p.id} value={String(p.id)}>
                   {p.name}
@@ -796,11 +897,12 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
 
           {selectedProjectId !== 'none' && composerApps.length > 0 && (
             <Select dir={dir} value={selectedAppId} onValueChange={setSelectedAppId}>
-              <SelectTrigger className="h-7 w-40 text-xs bg-background">
-                <SelectValue placeholder={isRTL ? 'كل تطبيقات المشروع' : 'All Project Apps'} />
+              <SelectTrigger className="h-6 w-auto max-w-[120px] sm:max-w-[165px] px-2 rounded-full text-[11px] bg-background border-border/70 gap-1 shrink-0">
+                <Code className="h-3 w-3 text-muted-foreground shrink-0" />
+                <SelectValue placeholder={isRTL ? 'التطبيق' : 'App'} />
               </SelectTrigger>
               <SelectContent dir={dir}>
-                <SelectItem value="none">{isRTL ? 'المشروع كامل' : 'Entire Project'}</SelectItem>
+                <SelectItem value="none">{isRTL ? 'كل المشروع' : 'All Project'}</SelectItem>
                 {composerApps.map((app) => (
                   <SelectItem key={app.id} value={String(app.id)}>
                     {app.name}
@@ -810,31 +912,29 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
             </Select>
           )}
 
-          <div className="flex items-center gap-1.5 ms-auto">
-            <Flag className="h-3 w-3 text-muted-foreground" />
-            <Select
-              dir={dir}
-              value={selectedPriority}
-              onValueChange={(v) => setSelectedPriority(v as QuickNotePriority)}
-            >
-              <SelectTrigger className="h-7 w-28 text-xs bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent dir={dir}>
-                {(['urgent', 'high', 'medium', 'low'] as QuickNotePriority[]).map((p) => (
-                  <SelectItem key={p} value={p}>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className={cn('h-1.5 w-1.5 rounded-full', PRIORITY_META[p].dotClass)} />
-                      {isRTL ? PRIORITY_META[p].ar : PRIORITY_META[p].en}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Select
+            dir={dir}
+            value={selectedPriority}
+            onValueChange={(v) => setSelectedPriority(v as QuickNotePriority)}
+          >
+            <SelectTrigger className="h-6 w-auto px-2 rounded-full text-[11px] bg-background border-border/70 gap-1 ms-auto shrink-0">
+              <Flag className="h-2.5 w-2.5 text-muted-foreground shrink-0" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent dir={dir}>
+              {(['urgent', 'high', 'medium', 'low'] as QuickNotePriority[]).map((p) => (
+                <SelectItem key={p} value={p}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={cn('h-1.5 w-1.5 rounded-full', PRIORITY_META[p].dotClass)} />
+                    {isRTL ? PRIORITY_META[p].ar : PRIORITY_META[p].en}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        {/* Input + Send */}
+        {/* Chat Input + Compact Send Button */}
         <div className="flex items-end gap-2">
           <textarea
             ref={inputRef}
@@ -847,25 +947,146 @@ export const QuickNotesView: React.FC<QuickNotesViewProps> = ({
                 handleCreate();
               }
             }}
-            rows={2}
+            rows={1}
             placeholder={
               isRTL
-                ? 'اكتب نقطة سريعة، تعديل، أو فكرة... (Enter للإرسال، Shift+Enter لسطر جديد)'
-                : 'Write a quick note, change, or idea... (Enter to send, Shift+Enter for new line)'
+                ? 'اكتب نقطة سريعة...'
+                : 'Write a quick note...'
             }
-            className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-start placeholder:text-muted-foreground/70 focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+            className="flex-1 min-h-[38px] max-h-24 rounded-2xl border border-border bg-background px-3.5 py-2 text-[13px] sm:text-sm text-start placeholder:text-muted-foreground/70 focus:outline-none focus:ring-1 focus:ring-primary resize-none leading-snug"
           />
           <Button
             type="button"
             onClick={handleCreate}
             disabled={!content.trim() || submitting}
-            className="h-10 px-4 rounded-xl gap-1.5 shrink-0"
+            title={isRTL ? 'إرسال' : 'Send'}
+            className="h-9 w-9 p-0 rounded-full md:h-9 md:w-auto md:px-4 md:rounded-xl gap-1.5 shrink-0"
           >
             <Send className={cn('h-4 w-4', isRTL && '-scale-x-100')} />
-            <span>{isRTL ? 'إضافة' : 'Add'}</span>
+            <span className="hidden md:inline text-xs">{isRTL ? 'إضافة' : 'Add'}</span>
           </Button>
         </div>
       </div>
+
+      {/* Mobile Filters Bottom Sheet */}
+      {mobileFiltersOpen && (
+        <div
+          dir={dir}
+          className="md:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-[2px]"
+          onClick={() => setMobileFiltersOpen(false)}
+        >
+          <div
+            className="bg-card border-t border-border rounded-t-2xl p-4 space-y-4 shadow-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+              <span className="text-sm font-bold flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-primary" />
+                <span>{isRTL ? 'تصفية وبحث وترتيب' : 'Filter, Search & Sort'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-muted-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-muted-foreground absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                <Input
+                  dir="auto"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={isRTL ? 'بحث في النقاط...' : 'Search quick notes...'}
+                  className="h-9 ps-9 text-xs text-start"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground">
+                  {isRTL ? 'المشروع' : 'Project'}
+                </label>
+                <Select dir={dir} value={filterProjectId} onValueChange={setFilterProjectId}>
+                  <SelectTrigger className="h-9 w-full text-xs">
+                    <SelectValue placeholder={isRTL ? 'كل المشاريع' : 'All Projects'} />
+                  </SelectTrigger>
+                  <SelectContent dir={dir}>
+                    <SelectItem value="all">{isRTL ? 'كل المشاريع' : 'All Projects'}</SelectItem>
+                    <SelectItem value="general">{isRTL ? 'عام (بدون مشروع)' : 'General (No Project)'}</SelectItem>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-muted-foreground">
+                    {isRTL ? 'الأولوية' : 'Priority'}
+                  </label>
+                  <Select dir={dir} value={filterPriority} onValueChange={setFilterPriority}>
+                    <SelectTrigger className="h-9 w-full text-xs">
+                      <SelectValue placeholder={isRTL ? 'كل الأولويات' : 'All Priorities'} />
+                    </SelectTrigger>
+                    <SelectContent dir={dir}>
+                      <SelectItem value="all">{isRTL ? 'كل الأولويات' : 'All Priorities'}</SelectItem>
+                      {(['urgent', 'high', 'medium', 'low'] as QuickNotePriority[]).map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {isRTL ? PRIORITY_META[p].ar : PRIORITY_META[p].en}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-muted-foreground">
+                    {isRTL ? 'الترتيب' : 'Sort'}
+                  </label>
+                  <Select dir={dir} value={sortMode} onValueChange={(v) => setSortMode(v as SortMode)}>
+                    <SelectTrigger className="h-9 w-full text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent dir={dir}>
+                      <SelectItem value="manual">{isRTL ? 'الترتيب اليدوي' : 'Manual Order'}</SelectItem>
+                      <SelectItem value="priority">{isRTL ? 'حسب الأولوية' : 'By Priority'}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1 h-9 text-xs"
+                onClick={() => {
+                  setFilterProjectId('all');
+                  setFilterPriority('all');
+                  setSortMode('manual');
+                  setSearchQuery('');
+                }}
+              >
+                {isRTL ? 'إعادة ضبط' : 'Reset'}
+              </Button>
+              <Button
+                type="button"
+                className="flex-1 h-9 text-xs"
+                onClick={() => setMobileFiltersOpen(false)}
+              >
+                {isRTL ? 'تطبيق' : 'Apply'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

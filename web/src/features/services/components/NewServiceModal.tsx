@@ -308,7 +308,7 @@ export const NewServiceModal: React.FC<NewServiceModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block font-semibold mb-1">{t.services.fields.cost}</label>
               <Input type="number" step="0.01" {...register('cost', { valueAsNumber: true })} placeholder="20.00" />

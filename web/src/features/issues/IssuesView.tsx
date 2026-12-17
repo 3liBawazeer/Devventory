@@ -74,7 +74,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onOpenNewIssueModal, onN
   return (
     <div className="page-shell">
       <PageHeader title={isRTL ? 'المشاكل' : 'Issues'} description={isRTL ? 'تتبع المشاكل العامة والمشاكل الخاصة بكل تطبيق.' : 'Track project-wide and application issues.'} count={issuesList.length}>
-        <Button onClick={() => onOpenNewIssueModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'تسجيل مشكلة' : 'Report issue'}</Button>
+        <Button size="sm" className="h-8 px-2.5 sm:h-9 sm:px-3.5 text-xs gap-1.5" onClick={() => onOpenNewIssueModal(projectIdForFilter(projectFilter))}><Plus className="h-3.5 w-3.5" />{isRTL ? 'تسجيل مشكلة' : 'Report issue'}</Button>
       </PageHeader>
       <div className="page-toolbar">
         <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />

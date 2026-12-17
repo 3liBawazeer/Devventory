@@ -147,7 +147,7 @@ export const ServiceDetailsModal: React.FC<ServiceDetailsModalProps> = ({
 
         <div className="space-y-4 text-xs py-2">
           {/* Cost & Plan Info Grid */}
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div className="bg-secondary/40 border border-border/50 rounded-lg p-3">
               <div className="flex items-center gap-1.5 text-muted-foreground mb-1 text-[11px]">
                 <CreditCard className="h-3.5 w-3.5 text-emerald-500" />

@@ -1004,10 +1004,10 @@
 }
 /* Shared layout and interaction rules across project, application and global pages. */
 @layer components {
-  .page-shell { @apply w-full min-w-0 p-5 lg:p-7 space-y-6; max-width: 1800px; margin-inline: auto; }
-  .page-header { @apply flex flex-wrap items-start justify-between gap-4; }
-  .page-title { @apply text-xl md:text-2xl font-bold text-foreground leading-snug; }
-  .page-description { @apply text-sm text-muted-foreground leading-relaxed max-w-3xl; }
+  .page-shell { @apply w-full min-w-0 p-3 sm:p-5 lg:p-7 space-y-3 sm:space-y-6; max-width: 1800px; margin-inline: auto; }
+  .page-header { @apply flex flex-wrap items-center justify-between gap-2.5 sm:gap-4; }
+  .page-title { @apply text-lg sm:text-xl md:text-2xl font-bold text-foreground leading-snug; }
+  .page-description { @apply hidden sm:block text-sm text-muted-foreground leading-relaxed max-w-3xl; }
   .page-actions { @apply flex flex-wrap items-center gap-2 shrink-0; }
   .page-toolbar { @apply flex flex-wrap items-center justify-start gap-2.5 sm:gap-3 border-b border-border pb-3; }
   .filter-tabs { @apply flex max-w-full items-center gap-1 overflow-x-auto rounded-md bg-muted p-1; }
@@ -1120,4 +1120,28 @@
   .workspace-sidebar { background: hsl(var(--sidebar)); }
   .workspace-sidebar nav button { min-height: 36px; border-inline-start: 2px solid transparent; }
   .workspace-sidebar nav button[aria-current="page"] { border-inline-start-color: hsl(var(--primary)); }
+}
+
+/* Rock-solid Mobile Bottom Bar (cannot be overridden by flex/grid parents) */
+.mobile-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: hsl(var(--card) / 0.96);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid hsl(var(--border));
+}
+.mobile-bottom-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 3.75rem;
+  padding-inline: 0.25rem;
+}
+@media (min-width: 768px) {
+  .mobile-bottom-nav {
+    display: none !important;
+  }
 }

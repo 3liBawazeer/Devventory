@@ -88,7 +88,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onOpenNewServiceModa
   return (
     <div className="page-shell">
       <PageHeader title={isRTL ? 'الخدمات والاشتراكات' : 'Services and subscriptions'} description={isRTL ? 'جميع خدمات المشاريع والتطبيقات وتكاليفها ومواعيد تجديدها.' : 'Project and application services, costs and renewal dates.'} count={servicesList.length}>
-        <Button onClick={() => onOpenNewServiceModal(projectIdForFilter(projectFilter))}><Plus className="h-4 w-4" />{isRTL ? 'إضافة خدمة' : 'Add service'}</Button>
+        <Button size="sm" className="h-8 px-2.5 sm:h-9 sm:px-3.5 text-xs gap-1.5" onClick={() => onOpenNewServiceModal(projectIdForFilter(projectFilter))}><Plus className="h-3.5 w-3.5" />{isRTL ? 'إضافة خدمة' : 'Add service'}</Button>
       </PageHeader>
       <div className="page-toolbar">
         <ProjectFilter value={projectFilter} onChange={setProjectFilter} projects={projectsMap} />

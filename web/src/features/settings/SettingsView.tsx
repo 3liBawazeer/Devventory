@@ -197,8 +197,8 @@ export const SettingsView: React.FC = () => {
       {/* ===================== VERTICAL SETTINGS SIDEBAR ===================== */}
       <aside
         className={cn(
-          'w-full md:w-56 bg-card flex flex-col shrink-0 overflow-y-auto p-3 space-y-1',
-          isRTL ? 'border-l border-border/70' : 'border-r border-border/70'
+          'w-full md:w-56 bg-card flex flex-col shrink-0 overflow-y-auto p-3 space-y-1 border-b border-border/70 md:border-b-0',
+          isRTL ? 'md:border-l md:border-border/70' : 'md:border-r md:border-border/70'
         )}
       >
         <div className="px-2 py-2 border-b border-border/60 mb-1.5 flex items-center justify-between gap-2">
@@ -211,7 +211,7 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {/* Vertical Tabs List */}
-        <nav className="flex md:block overflow-x-auto md:space-y-1" aria-label={t.settings.title}>
+        <nav className="flex md:block overflow-x-auto gap-1.5 md:space-y-1 pb-1 md:pb-0" aria-label={t.settings.title}>
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
