@@ -1,0 +1,1123 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Cairo", system-ui, sans-serif;
+  --font-mono: "Inconsolata", Consolas, "Courier New", monospace;
+
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+
+  --radius-2xl: 0.5rem;
+  --radius-xl: 0.375rem;
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@utility shadow-subtle {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --background: 0 0% 98%;
+    --foreground: 210 8% 20%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 8% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 45% 16%;
+    --primary: 209 100% 35%;
+    --primary-foreground: 0 0% 100%;
+    --brand-cyan: 185 94% 61%;
+    --secondary: 210 10% 95%;
+    --secondary-foreground: 215 40% 23%;
+    --muted: 210 8% 96%;
+    --muted-foreground: 215 18% 43%;
+    --accent: 199 65% 93%;
+    --accent-foreground: 209 100% 30%;
+    --destructive: 354 72% 44%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 210 8% 92%;
+    --input: 210 8% 84%;
+    --ring: 209 100% 35%;
+    --radius: 0.375rem;
+    --panel-shadow: none;
+    --sidebar: 210 8% 96%;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 216 51% 9%;
+    --foreground: 210 35% 94%;
+    --card: 215 38% 13%;
+    --card-foreground: 210 35% 94%;
+    --popover: 215 35% 15%;
+    --popover-foreground: 210 35% 94%;
+    --primary: 205 95% 63%;
+    --primary-foreground: 216 60% 10%;
+    --brand-cyan: 185 94% 61%;
+    --secondary: 214 30% 19%;
+    --secondary-foreground: 210 30% 90%;
+    --muted: 215 32% 16%;
+    --muted-foreground: 213 20% 68%;
+    --accent: 207 40% 21%;
+    --accent-foreground: 185 94% 76%;
+    --destructive: 354 76% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 25% 19%;
+    --input: 214 25% 26%;
+    --ring: 185 94% 61%;
+    --panel-shadow: none;
+    --sidebar: 215 38% 13%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased select-none;
+    font-family: 'Cairo', system-ui, sans-serif;
+  }
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.3);
+}
+
+/* ============================================
+   TipTap Editor Styles
+   ============================================ */
+
+/* Editor container */
+.tiptap-editor-content {
+  padding: 0.5rem 0;
+  min-height: 100%;
+  width: 100%;
+  outline: none;
+  font-size: 0.875rem;
+  line-height: 1.8;
+  color: hsl(var(--foreground));
+  direction: rtl;
+  text-align: right;
+}
+
+/* Paragraphs */
+.tiptap-editor-content p {
+  margin-bottom: 0.5rem;
+}
+
+.tiptap-editor-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: right;
+  color: hsl(var(--muted-foreground) / 0.5);
+  pointer-events: none;
+  height: 0;
+  font-style: italic;
+}
+
+/* Headings */
+.tiptap-editor-content h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  color: hsl(var(--foreground));
+  border-bottom: 1px solid hsl(var(--border) / 0.5);
+  padding-bottom: 0.5rem;
+}
+
+.tiptap-editor-content h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: hsl(var(--foreground));
+}
+
+.tiptap-editor-content h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  color: hsl(var(--foreground));
+}
+
+/* Bold, italic, underline, strikethrough */
+.tiptap-editor-content strong {
+  font-weight: 700;
+}
+
+.tiptap-editor-content em {
+  font-style: italic;
+}
+
+.tiptap-editor-content u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tiptap-editor-content s {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Highlight */
+.tiptap-editor-content mark {
+  background-color: hsl(48 96% 60% / 0.35);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
+/* Inline code */
+.tiptap-editor-content code {
+  background: hsl(var(--secondary));
+  color: hsl(var(--primary));
+  border: 1px solid hsl(var(--border));
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.75rem;
+  font-family: 'Inconsolata', 'Consolas', monospace;
+}
+
+/* Code blocks */
+.tiptap-editor-content pre {
+  background: hsl(225 25% 6%);
+  color: hsl(210 40% 90%);
+  border: 1px solid hsl(var(--border) / 0.5);
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 0.75rem 0;
+  overflow-x: auto;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  direction: ltr;
+  text-align: left;
+}
+
+.tiptap-editor-content pre code {
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Blockquote */
+.tiptap-editor-content blockquote {
+  border-right: 3px solid hsl(var(--primary) / 0.5);
+  padding-right: 1rem;
+  margin: 0.75rem 0;
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+  background: hsl(var(--secondary) / 0.3);
+  border-radius: 0 6px 6px 0;
+  padding: 0.5rem 1rem 0.5rem 0.5rem;
+}
+
+/* Lists */
+.tiptap-editor-content ul {
+  list-style: disc;
+  padding-right: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.tiptap-editor-content ol {
+  list-style: decimal;
+  padding-right: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.tiptap-editor-content li {
+  margin-bottom: 0.25rem;
+}
+
+.tiptap-editor-content li p {
+  margin-bottom: 0.125rem;
+}
+
+/* Task Lists */
+.tiptap-editor-content ul[data-type="taskList"] {
+  list-style: none;
+  padding-right: 0;
+}
+
+.tiptap-editor-content ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.tiptap-editor-content ul[data-type="taskList"] li>label {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.tiptap-editor-content ul[data-type="taskList"] li>label input[type="checkbox"] {
+  accent-color: hsl(var(--primary));
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.tiptap-editor-content ul[data-type="taskList"] li>div {
+  flex: 1;
+}
+
+.tiptap-editor-content ul[data-type="taskList"] li[data-checked="true"]>div p {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+/* Horizontal Rule */
+.tiptap-editor-content hr {
+  border: none;
+  border-top: 1px solid hsl(var(--border));
+  margin: 1.5rem 0;
+}
+
+/* Links */
+.tiptap-link {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.tiptap-link:hover {
+  opacity: 0.8;
+}
+
+/* ============================================
+   Resizable Image Styles & Floating Controls
+   ============================================ */
+
+.tiptap-resizable-image-wrapper {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 1rem 0;
+  clear: both;
+}
+
+.tiptap-resizable-image-wrapper[data-align="right"] {
+  text-align: right;
+}
+
+.tiptap-resizable-image-wrapper[data-align="center"] {
+  text-align: center;
+}
+
+.tiptap-resizable-image-wrapper[data-align="left"] {
+  text-align: left;
+}
+
+.tiptap-image-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 10px;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  user-select: none;
+}
+
+.tiptap-resizable-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid hsl(var(--border));
+  box-shadow: 0 2px 8px hsl(0 0% 0% / 0.08);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.tiptap-resizable-image:hover {
+  border-color: hsl(var(--primary) / 0.6);
+}
+
+/* Floating Image Toolbar on top of Image */
+.tiptap-image-floating-toolbar {
+  position: absolute;
+  top: -38px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  box-shadow: 0 4px 16px hsl(0 0% 0% / 0.25);
+  border-radius: 8px;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+
+.tiptap-image-frame:hover .tiptap-image-floating-toolbar,
+.tiptap-image-frame:focus-within .tiptap-image-floating-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.tiptap-img-toolbar-btn {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: 'Inconsolata', monospace;
+  border-radius: 4px;
+  background: hsl(var(--secondary) / 0.7);
+  color: hsl(var(--foreground));
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.tiptap-img-toolbar-btn:hover {
+  background: hsl(var(--primary));
+  color: white;
+}
+
+.tiptap-img-toolbar-btn.danger:hover {
+  background: hsl(var(--destructive));
+  color: white;
+}
+
+.tiptap-img-toolbar-divider {
+  width: 1px;
+  height: 14px;
+  background: hsl(var(--border));
+  margin: 0 2px;
+}
+
+/* Resize Handles */
+.tiptap-resize-handle {
+  position: absolute;
+  bottom: -6px;
+  width: 14px;
+  height: 14px;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--card));
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  z-index: 25;
+  box-shadow: 0 2px 6px hsl(0 0% 0% / 0.3);
+}
+
+.tiptap-image-frame:hover .tiptap-resize-handle {
+  opacity: 1;
+}
+
+.tiptap-resize-handle.handle-right {
+  right: -6px;
+  cursor: nwse-resize;
+}
+
+.tiptap-resize-handle.handle-left {
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.tiptap-resize-handle:hover {
+  transform: scale(1.3);
+  background: hsl(var(--primary));
+}
+
+.tiptap-image-size-badge {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: hsl(0 0% 0% / 0.75);
+  color: white;
+  font-size: 10px;
+  font-family: 'Inconsolata', monospace;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+  backdrop-filter: blur(4px);
+}
+
+/* ============================================
+   lowlight / hljs code highlighting
+   ============================================ */
+.tiptap-editor-content pre .hljs-comment,
+.tiptap-editor-content pre .hljs-quote {
+  color: #6a737d;
+}
+
+.tiptap-editor-content pre .hljs-keyword,
+.tiptap-editor-content pre .hljs-selector-tag {
+  color: #ff7b72;
+}
+
+.tiptap-editor-content pre .hljs-string,
+.tiptap-editor-content pre .hljs-addition {
+  color: #a5d6ff;
+}
+
+.tiptap-editor-content pre .hljs-number,
+.tiptap-editor-content pre .hljs-literal {
+  color: #79c0ff;
+}
+
+.tiptap-editor-content pre .hljs-function,
+.tiptap-editor-content pre .hljs-title {
+  color: #d2a8ff;
+}
+
+.tiptap-editor-content pre .hljs-variable,
+.tiptap-editor-content pre .hljs-attr {
+  color: #ffa657;
+}
+
+.tiptap-editor-content pre .hljs-built_in {
+  color: #ffa657;
+}
+
+.tiptap-editor-content pre .hljs-type,
+.tiptap-editor-content pre .hljs-class {
+  color: #7ee787;
+}
+
+.tiptap-editor-content pre .hljs-deletion {
+  color: #ffa198;
+  background-color: rgba(255, 129, 130, 0.1);
+}
+
+/* ============================================
+   TipTap Table Styles (Editor Mode)
+   ============================================ */
+
+.tiptap-editor-content .tiptap-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1rem 0;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid hsl(var(--border));
+}
+
+.tiptap-editor-content .tiptap-table td,
+.tiptap-editor-content .tiptap-table th {
+  border: 1px solid hsl(var(--border));
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+  text-align: right;
+  position: relative;
+  min-width: 80px;
+}
+
+.tiptap-editor-content .tiptap-table th {
+  background: hsl(var(--secondary));
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: hsl(var(--foreground));
+}
+
+.tiptap-editor-content .tiptap-table td {
+  font-size: 0.8rem;
+}
+
+.tiptap-editor-content .tiptap-table td>*,
+.tiptap-editor-content .tiptap-table th>* {
+  margin-bottom: 0;
+}
+
+/* Selected cell highlight */
+.tiptap-editor-content .tiptap-table .selectedCell {
+  background: hsl(var(--primary) / 0.1);
+  border-color: hsl(var(--primary) / 0.4);
+}
+
+/* Column resize handle */
+.tiptap-editor-content .tiptap-table .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background-color: hsl(var(--primary) / 0.5);
+  pointer-events: none;
+}
+
+.tiptap-editor-content .tableWrapper {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+/* Prosemirror resize cursor */
+.tiptap-editor-content.resize-cursor {
+  cursor: col-resize;
+}
+
+/* ============================================
+   Note Preview Mode — Professional Rendering
+   ============================================ */
+
+.note-preview-content {
+  font-size: 0.9rem;
+  line-height: 1.9;
+  color: hsl(var(--foreground));
+  direction: rtl;
+  text-align: right;
+  max-width: 100%;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Preview Paragraphs */
+.note-preview-content p {
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+}
+
+/* Preview Headings */
+.note-preview-content h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  margin-top: 2rem;
+  margin-bottom: 1rem;
+  color: hsl(var(--foreground));
+  border-bottom: 2px solid hsl(var(--primary) / 0.2);
+  padding-bottom: 0.75rem;
+  letter-spacing: -0.02em;
+}
+
+.note-preview-content h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+  color: hsl(var(--foreground));
+  padding-right: 0.75rem;
+  border-right: 3px solid hsl(var(--primary) / 0.5);
+}
+
+.note-preview-content h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: hsl(var(--foreground) / 0.9);
+}
+
+/* Preview Bold / Italic / Underline */
+.note-preview-content strong {
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+.note-preview-content em {
+  font-style: italic;
+}
+
+.note-preview-content u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--primary) / 0.4);
+}
+
+.note-preview-content s {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+/* Preview Highlight */
+.note-preview-content mark {
+  background: linear-gradient(120deg, hsl(48 96% 60% / 0.25) 0%, hsl(48 96% 60% / 0.45) 100%);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+/* Preview Inline Code */
+.note-preview-content code {
+  background: hsl(var(--secondary));
+  color: hsl(var(--primary));
+  border: 1px solid hsl(var(--border));
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 0.8rem;
+  font-family: 'Inconsolata', 'Consolas', monospace;
+  font-weight: 600;
+}
+
+/* Preview Code Blocks */
+.note-preview-content pre {
+  background: hsl(225 25% 6%);
+  color: hsl(210 40% 90%);
+  border: 1px solid hsl(var(--border) / 0.4);
+  border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+  margin: 1rem 0;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  direction: ltr;
+  text-align: left;
+  position: relative;
+  box-shadow: 0 4px 16px hsl(0 0% 0% / 0.15), inset 0 1px 0 hsl(0 0% 100% / 0.03);
+}
+
+.note-preview-content pre code {
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+/* Preview Code Block syntax colors (same as editor) */
+.note-preview-content pre .hljs-comment,
+.note-preview-content pre .hljs-quote {
+  color: #6a737d;
+}
+
+.note-preview-content pre .hljs-keyword,
+.note-preview-content pre .hljs-selector-tag {
+  color: #ff7b72;
+}
+
+.note-preview-content pre .hljs-string,
+.note-preview-content pre .hljs-addition {
+  color: #a5d6ff;
+}
+
+.note-preview-content pre .hljs-number,
+.note-preview-content pre .hljs-literal {
+  color: #79c0ff;
+}
+
+.note-preview-content pre .hljs-function,
+.note-preview-content pre .hljs-title {
+  color: #d2a8ff;
+}
+
+.note-preview-content pre .hljs-variable,
+.note-preview-content pre .hljs-attr {
+  color: #ffa657;
+}
+
+.note-preview-content pre .hljs-built_in {
+  color: #ffa657;
+}
+
+.note-preview-content pre .hljs-type,
+.note-preview-content pre .hljs-class {
+  color: #7ee787;
+}
+
+.note-preview-content pre .hljs-deletion {
+  color: #ffa198;
+  background-color: rgba(255, 129, 130, 0.1);
+}
+
+/* Preview Blockquote */
+.note-preview-content blockquote {
+  border-right: 4px solid hsl(var(--primary) / 0.4);
+  padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  margin: 1rem 0;
+  color: hsl(var(--muted-foreground));
+  font-style: italic;
+  background: linear-gradient(135deg, hsl(var(--secondary) / 0.4) 0%, hsl(var(--secondary) / 0.15) 100%);
+  border-radius: 0 8px 8px 0;
+  position: relative;
+}
+
+.note-preview-content blockquote::before {
+  content: '❝';
+  position: absolute;
+  top: -8px;
+  right: 12px;
+  font-size: 1.5rem;
+  color: hsl(var(--primary) / 0.2);
+  font-style: normal;
+}
+
+/* Preview Lists */
+.note-preview-content ul {
+  list-style: disc;
+  padding-right: 1.75rem;
+  margin: 0.75rem 0;
+}
+
+.note-preview-content ol {
+  list-style: decimal;
+  padding-right: 1.75rem;
+  margin: 0.75rem 0;
+}
+
+.note-preview-content li {
+  margin-bottom: 0.35rem;
+  padding-right: 0.25rem;
+}
+
+.note-preview-content li p {
+  margin-bottom: 0.15rem;
+}
+
+/* Preview Task Lists */
+.note-preview-content ul[data-type="taskList"] {
+  list-style: none;
+  padding-right: 0;
+}
+
+.note-preview-content ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  transition: background-color 0.15s;
+}
+
+.note-preview-content ul[data-type="taskList"] li:hover {
+  background: hsl(var(--secondary) / 0.3);
+}
+
+.note-preview-content ul[data-type="taskList"] li>label {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.note-preview-content ul[data-type="taskList"] li>label input[type="checkbox"] {
+  accent-color: hsl(var(--primary));
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.note-preview-content ul[data-type="taskList"] li>div {
+  flex: 1;
+}
+
+.note-preview-content ul[data-type="taskList"] li[data-checked="true"]>div p {
+  text-decoration: line-through;
+  opacity: 0.4;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Preview Horizontal Rule */
+.note-preview-content hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, hsl(var(--border)) 20%, hsl(var(--primary) / 0.3) 50%, hsl(var(--border)) 80%, transparent 100%);
+  margin: 2rem 0;
+}
+
+/* Preview Links */
+.note-preview-content a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--primary) / 0.3);
+  transition: all 0.15s;
+  font-weight: 500;
+}
+
+.note-preview-content a:hover {
+  text-decoration-color: hsl(var(--primary));
+  opacity: 0.85;
+}
+
+/* Preview Images */
+.note-preview-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid hsl(var(--border) / 0.5);
+  box-shadow: 0 4px 20px hsl(0 0% 0% / 0.1);
+  margin: 1rem auto;
+  display: block;
+}
+
+/* Preview Image Wrapper (from TipTap) */
+.note-preview-content .tiptap-resizable-image-wrapper {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 1.5rem 0;
+}
+
+.note-preview-content .tiptap-resizable-image-wrapper[data-align="right"] {
+  text-align: right;
+}
+
+.note-preview-content .tiptap-resizable-image-wrapper[data-align="center"] {
+  text-align: center;
+}
+
+.note-preview-content .tiptap-resizable-image-wrapper[data-align="left"] {
+  text-align: left;
+}
+
+.note-preview-content .tiptap-image-frame {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* Hide edit controls in preview */
+.note-preview-content .tiptap-image-floating-toolbar,
+.note-preview-content .tiptap-resize-handle,
+.note-preview-content .tiptap-image-size-badge {
+  display: none !important;
+}
+
+/* ============================================
+   Preview Table Styles — Professional
+   ============================================ */
+
+.note-preview-content .tableWrapper {
+  overflow-x: auto;
+  margin: 1.25rem 0;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px hsl(0 0% 0% / 0.06);
+}
+
+.note-preview-content table,
+.note-preview-content .tiptap-table {
+  border-collapse: collapse;
+  table-layout: auto;
+  width: 100%;
+  border: 1px solid hsl(var(--border) / 0.6);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 0.85rem;
+}
+
+.note-preview-content table td,
+.note-preview-content table th,
+.note-preview-content .tiptap-table td,
+.note-preview-content .tiptap-table th {
+  border: 1px solid hsl(var(--border) / 0.5);
+  padding: 0.6rem 1rem;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.note-preview-content table th,
+.note-preview-content .tiptap-table th {
+  background: linear-gradient(180deg, hsl(var(--secondary)) 0%, hsl(var(--secondary) / 0.7) 100%);
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: hsl(var(--foreground));
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.note-preview-content table td,
+.note-preview-content .tiptap-table td {
+  font-size: 0.83rem;
+  color: hsl(var(--foreground) / 0.9);
+}
+
+/* Alternating row colors */
+.note-preview-content table tbody tr:nth-child(even),
+.note-preview-content .tiptap-table tbody tr:nth-child(even) {
+  background: hsl(var(--secondary) / 0.2);
+}
+
+/* Row hover */
+.note-preview-content table tbody tr:hover,
+.note-preview-content .tiptap-table tbody tr:hover {
+  background: hsl(var(--primary) / 0.06);
+}
+
+/* Inline code inside table cells */
+.note-preview-content table code,
+.note-preview-content .tiptap-table code {
+  font-size: 0.75rem;
+  padding: 1px 5px;
+}
+
+/* Remove inner margin for table cell content */
+.note-preview-content table td>*:last-child,
+.note-preview-content table th>*:last-child,
+.note-preview-content .tiptap-table td>*:last-child,
+.note-preview-content .tiptap-table th>*:last-child {
+  margin-bottom: 0;
+}
+
+/* Hide column resize handle in preview */
+.note-preview-content .column-resize-handle {
+  display: none !important;
+}
+/* Shared layout and interaction rules across project, application and global pages. */
+@layer components {
+  .page-shell { @apply w-full min-w-0 p-5 lg:p-7 space-y-6; max-width: 1800px; margin-inline: auto; }
+  .page-header { @apply flex flex-wrap items-start justify-between gap-4; }
+  .page-title { @apply text-xl md:text-2xl font-bold text-foreground leading-snug; }
+  .page-description { @apply text-sm text-muted-foreground leading-relaxed max-w-3xl; }
+  .page-actions { @apply flex flex-wrap items-center gap-2 shrink-0; }
+  .page-toolbar { @apply flex flex-wrap items-center justify-start gap-2.5 sm:gap-3 border-b border-border pb-3; }
+  .filter-tabs { @apply flex max-w-full items-center gap-1 overflow-x-auto rounded-md bg-muted p-1; }
+  .filter-tab { @apply shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground; }
+  .filter-tab-active { @apply bg-primary/10 text-primary; }
+}
+@layer base {
+  button:focus-visible, a:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  input, textarea { user-select: text; }
+  textarea, select { color: hsl(var(--foreground)); }
+  select option { background: hsl(var(--card)); color: hsl(var(--foreground)); }
+}
+
+/* Editor content follows the selected language; code always remains LTR. */
+.tiptap-editor-content, .note-preview-content { direction: inherit; text-align: start; }
+.tiptap-editor-content, .note-preview-content {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.note-editor { --note-direction: ltr; }
+.note-editor[dir="rtl"] { --note-direction: rtl; }
+.tiptap-editor-content[dir="ltr"], .note-preview-content[dir="ltr"] { direction: ltr; }
+.tiptap-editor-content[dir="rtl"], .note-preview-content[dir="rtl"] { direction: rtl; }
+/* The table resize engine uses physical left/right coordinates. Keep the grid LTR
+   while cell text follows the note language or its own saved paragraph direction. */
+.note-editor .tiptap-table { direction: ltr; table-layout: fixed; }
+.note-editor .tiptap-table td, .note-editor .tiptap-table th { direction: var(--note-direction); }
+.tiptap-editor-content .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: hsl(var(--primary) / 0.12);
+  pointer-events: none;
+  z-index: 2;
+}
+.note-preview-content img[data-align="left"] { margin-left: 0; margin-right: auto; }
+.note-preview-content img[data-align="right"] { margin-left: auto; margin-right: 0; }
+.note-preview-content img[data-align="center"] { margin-inline: auto; }
+.note-preview-content input[type="checkbox"] { pointer-events: none; }
+.tiptap-editor-content ul, .tiptap-editor-content ol,
+.note-preview-content ul, .note-preview-content ol { padding-left: 0; padding-right: 0; padding-inline-start: 1.5rem; }
+.tiptap-editor-content blockquote, .note-preview-content blockquote { border-right: 0; border-inline-start: 3px solid hsl(var(--primary) / 0.5); }
+.tiptap-editor-content .tiptap-table td, .tiptap-editor-content .tiptap-table th,
+.note-preview-content table td, .note-preview-content table th { text-align: start; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+@layer components {
+  .data-table { @apply w-full min-w-[640px] text-start text-xs; }
+  .data-table thead { @apply bg-muted/50; }
+  .data-table th { @apply px-4 py-3 text-start text-xs font-semibold text-muted-foreground whitespace-nowrap; }
+  .data-table td { @apply px-4 py-3; }
+  .data-table tbody tr + tr { border-top: 1px solid hsl(var(--border) / 0.65); }
+  .data-table tbody tr { transition: background-color 150ms ease; }
+  .data-table tbody tr:hover { background-color: hsl(var(--accent) / 0.55); }
+}
+
+/* Keep the writing area readable and easy to focus, including empty notes. */
+.note-editor .tiptap-editor-content { min-height: 20rem; overflow-wrap: break-word; }
+.note-editor .tiptap-editor-content p.is-editor-empty:first-child::before { float: inline-start; font-style: normal; }
+.note-editor .page-title { font-size: 1.125rem; line-height: 1.5; }
+.note-editor-details [role="combobox"] { height: 30px; padding-block: 0.25rem; font-size: 11px; }
+
+/* AI Loading Bar & Orb Animations */
+@keyframes ai-indeterminate {
+  0% {
+    transform: translateX(120%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-120%);
+  }
+}
+
+.animate-ai-bar {
+  animation: ai-indeterminate 1.8s ease-in-out infinite;
+}
+
+@keyframes ai-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: ai-spin-slow 14s linear infinite;
+}
+
+/* Desktop surfaces: shared by cards, forms, tables and the application shell. */
+@layer base {
+  html, body { height: 100%; margin: 0; }
+  body { overflow: hidden; }
+  ::selection { background: hsl(var(--primary) / 0.2); }
+}
+@layer components {
+  .desktop-panel { @apply border border-border/70; box-shadow: var(--panel-shadow); }
+  .brand-wordmark { font-family: Inter, system-ui, sans-serif; letter-spacing: -0.035em; }
+  .brand-wordmark span { color: hsl(var(--primary)); }
+  .dark .brand-wordmark span { color: hsl(var(--brand-cyan)); }
+  .workspace-sidebar { background: hsl(var(--sidebar)); }
+  .workspace-sidebar nav button { min-height: 36px; border-inline-start: 2px solid transparent; }
+  .workspace-sidebar nav button[aria-current="page"] { border-inline-start-color: hsl(var(--primary)); }
+}
